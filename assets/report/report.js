@@ -207,6 +207,11 @@
         var baseDefaults = defaultCols;
         var modes = (meta && meta.verdict_modes && meta.verdict_modes.A && meta.verdict_modes.B) ? meta.verdict_modes : null;
         var mode = "A";
+        var modeAddedCols = [];
+        var modeSwapped = false;
+        if (modes && Array.isArray(modes[mode].default_cols)) {
+            defaultCols = modes[mode].default_cols;
+        }
         var verdictIndex = columnIndex(cols, modes ? modes[mode].column : "verdict_final");
         var verdictPanel = document.querySelector("#verdict-panel .panel-body");
         var filter = "all";
@@ -457,14 +462,42 @@
         function switchMode(next) {
             var prevCol = modes[mode].column;
             var nextCol = modes[next].column;
+            var nextDefaults = modes[next].default_cols;
+            var swapBackCol = null;
+            if (mode === "B") {
+                if (modeSwapped && onSet.indexOf(prevCol) >= 0 && onSet.indexOf(nextCol) < 0) {
+                    swapBackCol = prevCol;
+                }
+                var kept = [];
+                for (var k = 0; k < onSet.length; k += 1) {
+                    if (modeAddedCols.indexOf(onSet[k]) < 0 || onSet[k] === swapBackCol) {
+                        kept.push(onSet[k]);
+                    }
+                }
+                onSet = kept;
+                modeAddedCols = [];
+                modeSwapped = false;
+            }
             mode = next;
-            defaultCols = modeDefaultCols(baseDefaults, modes.A.column, nextCol);
+            defaultCols = Array.isArray(nextDefaults) ? nextDefaults : modeDefaultCols(baseDefaults, modes.A.column, nextCol);
             if (onSet.indexOf(prevCol) >= 0 && onSet.indexOf(nextCol) < 0) {
                 var swapped = [];
                 for (var s = 0; s < onSet.length; s += 1) {
                     swapped.push(onSet[s] === prevCol ? nextCol : onSet[s]);
                 }
                 onSet = swapped;
+                if (next === "B") {
+                    modeSwapped = true;
+                    modeAddedCols.push(nextCol);
+                }
+            }
+            if (next === "B" && Array.isArray(nextDefaults)) {
+                for (var d = 0; d < nextDefaults.length; d += 1) {
+                    if (onSet.indexOf(nextDefaults[d]) < 0) {
+                        onSet.push(nextDefaults[d]);
+                        modeAddedCols.push(nextDefaults[d]);
+                    }
+                }
             }
             syncColumnBoxes();
             verdictIndex = columnIndex(cols, nextCol);

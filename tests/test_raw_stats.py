@@ -107,6 +107,62 @@ def test_ms3_columns_sit_between_sigma_ratio_and_raw_note():
                                      "ms3_limit_POR1", "ms3_limit_pct_POR1", "raw_note_POR1"]
 
 
+def test_log_stats_match_hand_computation_for_all_positive_values():
+    row = rs.raw_stats([frame([1.0, 10.0, 100.0, 1000.0])],
+                       frame([10.0, 100.0, 1000.0])).iloc[0]
+    # L_ref = [0, 1, 2, 3], L_doe = [1, 2, 3]:
+    # shift = |1.5 - 2| / sqrt(5 / 3), ratio = 1 / sqrt(5 / 3).
+    assert row["med_shift_log_POR1"] == pytest.approx(0.3872983346207417, rel=1e-12)
+    assert row["sigma_ratio_log_POR1"] == pytest.approx(0.7745966692414834, rel=1e-12)
+    assert row["raw_note_log_POR1"] == ""
+
+
+def test_log_stats_use_log_of_negative_values_negated():
+    row = rs.raw_stats([frame([-1.0, -10.0, -100.0, -1000.0])],
+                       frame([-10.0, -100.0, -1000.0])).iloc[0]
+    # log10(-x) gives the same transformed values as the positive hand computation above.
+    assert row["med_shift_log_POR1"] == pytest.approx(0.3872983346207417, rel=1e-12)
+    assert row["sigma_ratio_log_POR1"] == pytest.approx(0.7745966692414834, rel=1e-12)
+    assert row["raw_note_log_POR1"] == ""
+
+
+def test_log_stats_blank_when_values_contain_zero():
+    row = rs.raw_stats([frame([0.0, 1.0, 10.0])], frame([1.0, 10.0])).iloc[0]
+    assert np.isnan(row["med_shift_log_POR1"])
+    assert np.isnan(row["sigma_ratio_log_POR1"])
+    assert row["raw_note_log_POR1"] == "0 포함"
+
+
+def test_log_stats_blank_for_mixed_signs():
+    row = rs.raw_stats([frame([-1.0, 1.0, 10.0])], frame([1.0, 10.0])).iloc[0]
+    assert np.isnan(row["med_shift_log_POR1"])
+    assert np.isnan(row["sigma_ratio_log_POR1"])
+    assert row["raw_note_log_POR1"] == "부호 혼재"
+
+
+def test_log_stats_blank_when_log_ref_sd_is_zero():
+    row = rs.raw_stats([frame([10.0, 10.0, 10.0])], frame([1.0, 100.0])).iloc[0]
+    assert np.isnan(row["med_shift_log_POR1"])
+    assert np.isnan(row["sigma_ratio_log_POR1"])
+    assert row["raw_note_log_POR1"] == "σ_ref_log=0"
+
+
+def test_log_columns_are_appended_without_reordering_existing_columns():
+    legacy_run_columns = ("n_raw", "n_nonnum", "median_raw", "sd_raw", "med_shift", "sigma_ratio",
+                          "ms3_limit", "ms3_limit_pct", "raw_note")
+    expected_legacy = ["ITEM", *rs.DOE_COLUMNS,
+                       *(f"{name}_POR{k}" for k in (1, 2) for name in legacy_run_columns)]
+    log_names = {f"{name}_POR{k}" for k in (1, 2)
+                 for name in ("med_shift_log", "sigma_ratio_log", "raw_note_log")}
+    cols = rs.column_names(2)
+    assert [name for name in cols if name not in log_names] == expected_legacy
+    for k in (1, 2):
+        note_index = cols.index(f"raw_note_POR{k}")
+        assert cols[note_index:note_index + 4] == [
+            f"raw_note_POR{k}", f"med_shift_log_POR{k}",
+            f"sigma_ratio_log_POR{k}", f"raw_note_log_POR{k}"]
+
+
 def test_cli_reads_dcnormal_and_accepts_common_args(tmp_path):
     data = tmp_path / "por3"
     gc.make_por3(data)

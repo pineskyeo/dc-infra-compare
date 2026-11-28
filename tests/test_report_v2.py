@@ -379,7 +379,8 @@ def test_table_page_has_verdict_mode_switch(built):
     payload = read_assignment(folder / "data" / "table.js", "__dcTable")
     assert payload["meta"]["verdict_modes"] == {
         "A": {"column": "verdict_final", "values": list(report_v2.VERDICTS)},
-        "B": {"column": "verdict_legacy", "values": list(report_v2.LEGACY_VERDICTS)},
+        "B": {"column": "verdict_legacy_log", "values": list(report_v2.LEGACY_VERDICTS),
+              "default_cols": list(report_v2.TABLE_B_DEFAULT_COLUMNS)},
     }
     assert payload["meta"]["default_cols"] == list(report_v2.TABLE_DEFAULT_COLUMNS)
 
@@ -1080,3 +1081,105 @@ def test_report_js_init_table_moves_header_with_scroll_left():
     body = match.group(1)
     assert "headTransform" in body
     assert "scrollLeft" in body
+
+
+def legacy_log_row(route="log TOST", shift=4.0, sigma=1.0, log_shift=1.0, log_sigma=1.0,
+                   raw_note_log="", zone="정량", verdict_final="차이"):
+    row = legacy_row(zone, verdict_final, [shift], [sigma])
+    row.update({"route": route, "POR1_mean": 1.0,
+                "med_shift_log_POR1": log_shift, "sigma_ratio_log_POR1": log_sigma,
+                "raw_note_log_POR1": raw_note_log})
+    return row
+
+
+def linear_and_log_verdicts(row):
+    linear = report_v2.legacy_verdict(row, 1)
+    return linear, report_v2.legacy_verdict_log(row, 1, linear)
+
+
+def test_legacy_log_keeps_linear_pass_with_linear_basis():
+    row = legacy_log_row(shift=3.0, sigma=1.8, log_shift=9.0, log_sigma=9.0)
+    linear, judged = linear_and_log_verdicts(row)
+    assert linear == ("Pass", "")
+    assert judged == ("Pass", "", "linear")
+
+
+def test_legacy_log_keeps_linear_fail_for_linear_tost_route():
+    row = legacy_log_row(route="선형 TOST", shift=3.01, log_shift=0.0, log_sigma=1.0)
+    linear, judged = linear_and_log_verdicts(row)
+    assert linear == ("Fail", "shift")
+    assert judged == ("Fail", "shift", "linear")
+
+
+@pytest.mark.parametrize("log_shift,log_sigma", [(1.0, 1.0), (3.0, 1.8)])
+def test_legacy_log_tost_fail_can_pass_at_or_below_log_limits(log_shift, log_sigma):
+    row = legacy_log_row(shift=3.01, log_shift=log_shift, log_sigma=log_sigma)
+    linear, judged = linear_and_log_verdicts(row)
+    assert linear == ("Fail", "shift")
+    assert judged == ("Pass", "", "log")
+
+
+@pytest.mark.parametrize("log_shift,log_sigma,reason", [
+    (3.01, 1.0, "shift"),
+    (1.0, 1.81, "sigma"),
+    (3.01, 1.81, "shift / sigma"),
+])
+def test_legacy_log_tost_fail_reasons_come_from_log_values(log_shift, log_sigma, reason):
+    row = legacy_log_row(shift=4.0, sigma=2.0, log_shift=log_shift, log_sigma=log_sigma)
+    linear, judged = linear_and_log_verdicts(row)
+    assert linear == ("Fail", "shift / sigma")
+    assert judged == ("Fail", reason, "log")
+
+
+def test_legacy_log_missing_values_keep_linear_fail_and_explain_why():
+    row = legacy_log_row(shift=4.0, log_shift=None, log_sigma=float("nan"), raw_note_log="0 포함")
+    linear, judged = linear_and_log_verdicts(row)
+    assert linear == ("Fail", "shift")
+    verdict, reason, basis = judged
+    assert verdict == "Fail"
+    assert "(log 재판정 불가: " in reason
+    assert "0 포함" in reason
+    assert reason == "shift (log 재판정 불가: 0 포함)"
+    assert basis == "linear"
+
+
+def test_legacy_log_loq_zone_verdict_is_unchanged():
+    for zone in ("검출한계 이하", "검출~정량"):
+        row = legacy_log_row(zone=zone, verdict_final="미결", shift=9.0, sigma=9.0,
+                             log_shift=0.0, log_sigma=1.0)
+        linear, judged = linear_and_log_verdicts(row)
+        assert linear == ("미결", "")
+        assert judged == ("미결", "", "linear"), zone
+
+
+def test_summary_json_counts_linear_and_final_log_verdicts_separately(tmp_path):
+    items = pd.DataFrame([
+        legacy_log_row(shift=4.0, log_shift=1.0, log_sigma=1.0),
+        legacy_log_row(route="선형 TOST", shift=1.0, log_shift=9.0, log_sigma=9.0,
+                       verdict_final="동등"),
+    ])
+    items.insert(0, "ITEM", ["LOG_PASS", "LINEAR_PASS"])
+    items.to_csv(tmp_path / "items.csv", index=False, encoding="utf-8-sig")
+
+    table, summary = report_v2.write_reports(tmp_path)
+    saved = json.loads((tmp_path / "report" / "summary.json").read_text(encoding="utf-8"))
+    assert table["verdict_legacy"].tolist() == ["Fail", "Pass"]
+    assert table["verdict_legacy_log"].tolist() == ["Pass", "Pass"]
+    assert saved == summary
+    assert saved["legacy_counts_linear"] == full_legacy({"Fail": 1, "Pass": 1})
+    assert saved["legacy_counts"] == full_legacy({"Pass": 2})
+    assert saved["legacy_fail_reasons"] == {"shift": 0, "sigma": 0, "shift / sigma": 0}
+    assert saved["legacy_overall"] == "Pass"
+    assert saved["legacy_log_rejudged"] == 1
+    assert saved["legacy_log_fail_to_pass"] == 1
+
+
+def test_legacy_log_columns_come_right_after_legacy_reason():
+    items = pd.DataFrame([legacy_log_row()])
+    items.insert(0, "ITEM", ["LOG_COLUMNS"])
+    table = report_v2.make_table(items)
+    columns = list(table.columns)
+    i = columns.index("verdict_legacy_reason")
+    assert columns[i + 1:i + 4] == [
+        "verdict_legacy_log", "verdict_legacy_log_reason", "verdict_legacy_basis",
+    ]

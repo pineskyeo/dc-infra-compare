@@ -39,6 +39,7 @@ from report import Namer
 
 ITEM_COLUMNS = (
     "zone", "data_type", "cls_scale", "route", "verdict_final", "verdict_legacy", "verdict_legacy_reason",
+    "verdict_legacy_log", "verdict_legacy_log_reason", "verdict_legacy_basis",
     "verdict_basis", "judged_by", "reason",
     "center", "calcval", "center_meas", "meas_note", "ci_low", "ci_high", "ci_low_meas", "ci_high_meas",
     "center_log", "ci_low_log", "ci_high_log", "delta", "delta_meas", "delta_log", "abs_delta",
@@ -56,6 +57,12 @@ LEGACY_SIGMA_LIMIT = 1.8
 TABLE_DEFAULT_COLUMNS = ("data_type", "verdict_final", "judged_by", "center", "center_meas", "ci_low", "ci_high",
                          "ci_low_meas", "ci_high_meas", "delta", "delta_meas", "delta_pct", "sigma_die", "sigma_run",
                          "rsd_pct", "LoQ", "por_median")
+TABLE_B_DEFAULT_COLUMNS = tuple(
+    replacement
+    for column in TABLE_DEFAULT_COLUMNS
+    for replacement in (("verdict_legacy_log", "verdict_legacy_log_reason", "verdict_legacy_basis")
+                        if column == "verdict_final" else (column,))
+)
 CHUNK_SIZE = 100
 
 
@@ -139,6 +146,35 @@ def legacy_verdict(row, n_runs: int) -> tuple[str, str]:
     return "Pass", ""
 
 
+def legacy_verdict_log(row, n_runs: int, linear: tuple[str, str]) -> tuple[str, str, str]:
+    """선형 Fail 인 log TOST ITEM 만 log 원데이터 통계로 다시 판정한다."""
+    if linear[0] != "Fail" or _text(row.get("route")) != "log TOST":
+        return linear[0], linear[1], "linear"
+    shift_fail = sigma_fail = False
+    missing = n_runs <= 0
+    first_note = ""
+    for k in range(1, n_runs + 1):
+        shift = _num(row.get(f"med_shift_log_POR{k}"))
+        sigma = _num(row.get(f"sigma_ratio_log_POR{k}"))
+        if math.isnan(shift) or math.isnan(sigma):
+            missing = True
+        if not first_note:
+            first_note = _text(row.get(f"raw_note_log_POR{k}"))
+        if not math.isnan(shift) and shift > LEGACY_SHIFT_LIMIT:
+            shift_fail = True
+        if not math.isnan(sigma) and sigma > LEGACY_SIGMA_LIMIT:
+            sigma_fail = True
+    if shift_fail or sigma_fail:
+        if shift_fail and sigma_fail:
+            reason = "shift / sigma"
+        else:
+            reason = "shift" if shift_fail else "sigma"
+        return "Fail", reason, "log"
+    if missing:
+        return "Fail", f"{linear[1]} (log 재판정 불가: {first_note})", "linear"
+    return "Pass", "", "log"
+
+
 def _meas_values(row: dict, levels: dict | None) -> dict:
     """실제 측정 단위 열 여섯 개. 파일 값 = 원측정값 × CALCVAL 이므로 원측정 단위는 파일 값 / CALCVAL."""
     info = None if levels is None else levels.get(str(row["ITEM"]).strip())
@@ -179,7 +215,8 @@ def make_table(items: pd.DataFrame, raw: pd.DataFrame | None = None, anon: bool 
         raw = pd.DataFrame({"ITEM": pd.Series(dtype=str), **{c: pd.Series(dtype=float) for c in raw_columns}})
     merged = items.merge(raw, on="ITEM", how="left", sort=False, validate="one_to_one", suffixes=("", "_raw_stats"))
     n_runs = _n_runs(items)
-    always = {"data_type", "judged_by", "delta_pct", "verdict_legacy", "verdict_legacy_reason"}
+    always = {"data_type", "judged_by", "delta_pct", "verdict_legacy", "verdict_legacy_reason",
+              "verdict_legacy_log", "verdict_legacy_log_reason", "verdict_legacy_basis"}
     present = [c for c in ITEM_COLUMNS if c in always or c in MEAS_COLUMNS or c in items.columns]
     records = []
     namer = Namer(items, anon)
@@ -188,6 +225,7 @@ def make_table(items: pd.DataFrame, raw: pd.DataFrame | None = None, anon: bool 
         out = {"row": number, "ITEM": namer.label(row["ITEM"])}
         meas = _meas_values(row, levels)
         legacy = legacy_verdict(row, n_runs)
+        legacy_log = legacy_verdict_log(row, n_runs, legacy)
         for col in ITEM_COLUMNS:
             if col == "data_type":
                 out[col] = "LoQ" if zone in LOQ_ZONES else zone
@@ -199,6 +237,12 @@ def make_table(items: pd.DataFrame, raw: pd.DataFrame | None = None, anon: bool 
                 out[col] = legacy[0]
             elif col == "verdict_legacy_reason":
                 out[col] = legacy[1]
+            elif col == "verdict_legacy_log":
+                out[col] = legacy_log[0]
+            elif col == "verdict_legacy_log_reason":
+                out[col] = legacy_log[1]
+            elif col == "verdict_legacy_basis":
+                out[col] = legacy_log[2]
             elif col in MEAS_COLUMNS:
                 out[col] = meas[col]
             elif col in items.columns:
@@ -235,13 +279,23 @@ def summarize(table: pd.DataFrame) -> dict:
         overall = "동등"
     else:
         overall = "판정 없음"
-    legacy_counts = {v: sum(_text(r.get("verdict_legacy")) == v for r in records) for v in LEGACY_VERDICTS}
-    legacy_fail_reasons = {r: sum(_text(x.get("verdict_legacy")) == "Fail" and _text(x.get("verdict_legacy_reason")) == r
+    legacy_column = "verdict_legacy_log" if "verdict_legacy_log" in table.columns else "verdict_legacy"
+    legacy_reason_column = ("verdict_legacy_log_reason" if legacy_column == "verdict_legacy_log"
+                            else "verdict_legacy_reason")
+    legacy_counts = {v: sum(_text(r.get(legacy_column)) == v for r in records) for v in LEGACY_VERDICTS}
+    legacy_counts_linear = {v: sum(_text(r.get("verdict_legacy")) == v for r in records) for v in LEGACY_VERDICTS}
+    legacy_fail_reasons = {r: sum(_text(x.get(legacy_column)) == "Fail" and _text(x.get(legacy_reason_column)) == r
                                   for x in records)
                            for r in ("shift", "sigma", "shift / sigma")}
+    legacy_log_rejudged = sum(_text(r.get("verdict_legacy_basis")) == "log" for r in records)
+    legacy_log_fail_to_pass = sum(_text(r.get("verdict_legacy_basis")) == "log"
+                                  and _text(r.get("verdict_legacy")) == "Fail"
+                                  and _text(r.get("verdict_legacy_log")) == "Pass" for r in records)
     return {"verdict_counts": verdict_counts, "loq": loq, "overall": overall,
             "overall_rule": OVERALL_RULE, "loq_headline": [],
             "legacy_counts": legacy_counts, "legacy_fail_reasons": legacy_fail_reasons,
+            "legacy_counts_linear": legacy_counts_linear, "legacy_log_rejudged": legacy_log_rejudged,
+            "legacy_log_fail_to_pass": legacy_log_fail_to_pass,
             "legacy_overall": legacy_overall(legacy_counts)}
 
 
@@ -318,6 +372,8 @@ def _summary_html(summary: dict) -> str:
     n_undecided = summary.get("legacy_counts", {}).get("판정 불가", 0)
     reasons = summary.get("legacy_fail_reasons", {})
     reason_a, reason_b, reason_c = (reasons.get(r, 0) for r in ("shift", "sigma", "shift / sigma"))
+    legacy_log_rejudged = summary.get("legacy_log_rejudged", 0)
+    legacy_log_fail_to_pass = summary.get("legacy_log_fail_to_pass", 0)
     loq = summary["loq"]
     loq_rows = "".join(f'<div class="count-card"><dt>{html.escape(label)}</dt><dd>{loq.get(key, 0)}</dd></div>'
                        for key, label in (("TOST로 동등", "TOST로 동등"), ("LoQ 규칙으로 동등", "LoQ 규칙으로 동등"),
@@ -332,7 +388,7 @@ def _summary_html(summary: dict) -> str:
 <p class="overall-rule">{legacy_rule} (판정 불가 {n_undecided}개)</p></div>
 <div class="verdict-mode" id="verdict-mode" role="radiogroup" aria-label="판정 방식"><label><input type="radio" name="verdict-mode" value="A" checked> 방식 A (현재: TOST·LoQ)</label><label><input type="radio" name="verdict-mode" value="B"> 방식 B (기존식: shift·sigma)</label></div>
 <section class="mode-a" id="mode-a-cards"><h2>최종 판정</h2><dl class="card-grid">{counts}</dl></section>
-<section class="mode-b" id="mode-b-cards"><h2>기존식 판정 (방식 B)</h2><dl class="card-grid">{legacy}</dl><p class="legacy-reasons">Fail 사유: shift {reason_a} · sigma {reason_b} · shift / sigma {reason_c}</p></section>
+<section class="mode-b" id="mode-b-cards"><h2>기존식 판정 (방식 B)</h2><dl class="card-grid">{legacy}</dl><p class="legacy-reasons">Fail 사유: shift {reason_a} · sigma {reason_b} · shift / sigma {reason_c}</p><p class="legacy-log-rejudged">log 재판정: {legacy_log_rejudged}개 (Fail→Pass {legacy_log_fail_to_pass}개)</p></section>
 <h2>LoQ 구간 ({loq["n_items"]} ITEM)</h2><dl class="card-grid">{loq_rows}</dl>
 <h2>LoQ 점검</h2><ul class="headline">{headlines}</ul>
 </main>'''
@@ -562,7 +618,8 @@ def _write_pages(table: pd.DataFrame, summary: dict, out: Path, anon: bool, a: a
                  "log_bases": list(item_view.LOG_BASES), "overall": summary["overall"], "col_docs": col_docs,
                  "default_cols": list(TABLE_DEFAULT_COLUMNS),
                  "verdict_modes": {"A": {"column": "verdict_final", "values": list(VERDICTS)},
-                                   "B": {"column": "verdict_legacy", "values": list(LEGACY_VERDICTS)}}},
+                                   "B": {"column": "verdict_legacy_log", "values": list(LEGACY_VERDICTS),
+                                         "default_cols": list(TABLE_B_DEFAULT_COLUMNS)}}},
     }, ensure_ascii=False, allow_nan=False) + ";\n"
     (data / "table.js").write_text(table_text, encoding="utf-8")
     if len(table_text.encode("utf-8")) > 5 * 1024 * 1024:
