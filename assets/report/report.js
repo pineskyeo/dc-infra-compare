@@ -499,6 +499,17 @@
                     }
                 }
             }
+            var hideCols = modes[next].hide_cols;
+            if (Array.isArray(hideCols)) {
+                var visible = [];
+                for (var h = 0; h < onSet.length; h += 1) {
+                    if (hideCols.indexOf(onSet[h]) < 0 ||
+                            (Array.isArray(nextDefaults) && nextDefaults.indexOf(onSet[h]) >= 0)) {
+                        visible.push(onSet[h]);
+                    }
+                }
+                onSet = visible;
+            }
             syncColumnBoxes();
             verdictIndex = columnIndex(cols, nextCol);
             verdicts = null;
@@ -1562,6 +1573,9 @@
             showError("검색어와 일치하는 ITEM이 없습니다.");
         }));
         var modeRadios = document.querySelectorAll("input[name=\"verdict-mode\"]");
+        for (var va = 0; va < modeRadios.length; va += 1) {
+            modeRadios[va].checked = modeRadios[va].value === "A";
+        }
         for (var vm = 0; vm < modeRadios.length; vm += 1) {
             modeRadios[vm].addEventListener("change", guard(function (event) {
                 if (event.currentTarget.checked) {

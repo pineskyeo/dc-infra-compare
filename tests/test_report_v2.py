@@ -182,6 +182,21 @@ def test_table_js_default_cols_match_constant_and_exist(built):
         assert name in payload["cols"], name
 
 
+def test_table_js_verdict_mode_meta_hides_only_the_other_mode_columns(built):
+    payload = read_assignment(built["out"] / "report" / "data" / "table.js", "__dcTable")
+    modes = payload["meta"]["verdict_modes"]
+
+    assert modes["B"]["hide_cols"] == ["verdict_final", "judged_by", "verdict_basis", "reason", "route"]
+    assert not set(modes["B"]["hide_cols"]) & set(modes["B"]["default_cols"])
+
+    assert modes["A"]["default_cols"] == list(report_v2.TABLE_DEFAULT_COLUMNS)
+    assert modes["A"]["hide_cols"] == list(report_v2.TABLE_B_ONLY_COLUMNS)
+    for name in ("verdict_b", "verdict_b_reason", "judged_by_b", "verdict_legacy",
+                 "verdict_legacy_reason", "verdict_legacy_log", "verdict_legacy_log_reason",
+                 "verdict_legacy_basis"):
+        assert name in modes["A"]["hide_cols"], name
+
+
 @pytest.mark.skipif(shutil.which("node") is None, reason="node 가 없습니다")
 def test_report_js_row_passes_and_visible_column_order():
     module_path = json.dumps(str(ROOT / "assets" / "report" / "report.js"))
@@ -385,14 +400,27 @@ def test_table_page_has_verdict_mode_switch(built):
 
     payload = read_assignment(folder / "data" / "table.js", "__dcTable")
     assert payload["meta"]["verdict_modes"] == {
-        "A": {"column": "verdict_final", "values": list(report_v2.VERDICTS)},
+        "A": {"column": "verdict_final", "values": list(report_v2.VERDICTS),
+              "default_cols": list(report_v2.TABLE_DEFAULT_COLUMNS),
+              "hide_cols": list(report_v2.TABLE_B_ONLY_COLUMNS)},
         "B": {"column": "verdict_b", "values": ["Pass", "Fail", "판정 불가"],
-              "default_cols": list(report_v2.TABLE_B_DEFAULT_COLUMNS)},
+              "default_cols": list(report_v2.TABLE_B_DEFAULT_COLUMNS),
+              "hide_cols": list(report_v2.TABLE_A_ONLY_COLUMNS)},
     }
     assert payload["meta"]["default_cols"] == list(report_v2.TABLE_DEFAULT_COLUMNS)
 
     count = f'<span id="col-count">{1 + len(report_v2.TABLE_DEFAULT_COLUMNS)}/{len(built["table"].columns)}</span>'
     assert count in text
+
+
+def test_analysis_page_has_verdict_mode_switch_with_a_checked(built):
+    text = (built["out"] / "report" / "analysis.html").read_text(encoding="utf-8")
+    assert ('<div class="verdict-mode" id="verdict-mode" role="radiogroup" aria-label="판정 방식">'
+            in text)
+    radios = ('<label><input type="radio" name="verdict-mode" value="A" checked> 방식 A (현재: TOST·LoQ)</label>'
+              '<label><input type="radio" name="verdict-mode" value="B"> 방식 B (기존식: shift·sigma)</label>')
+    assert radios in text
+    assert 'value="B" checked' not in text
 
 
 def test_index_page_has_verdict_mode_switch_and_both_card_sets(built):
@@ -480,6 +508,29 @@ def test_index_page_has_verdict_mode_switch_and_both_card_sets(built):
 
     anon_block_b = re.search(r'id="mode-b-overall".*?</div>', anon_text, re.S)
     assert anon_block_b, "익명 index.html 에 mode-b-overall 블록이 없습니다"
+
+
+def test_index_loq_mode_b_uses_pass_fail_cards_and_keeps_a_cards_separate():
+    table = pd.DataFrame([
+        {"zone": "검출한계 이하", "verdict_final": "동등", "judged_by": "TOST"},
+        {"zone": "검출~정량", "verdict_final": "동등", "judged_by": "LoQ 규칙"},
+        {"zone": "검출한계 이하", "verdict_final": "미결", "judged_by": "delta"},
+        {"zone": "검출~정량", "verdict_final": "차이", "judged_by": "delta"},
+    ])
+    text = report_v2._summary_html(report_v2.summarize(table))
+
+    block_b = re.search(r'<section class="mode-b"><h2>LoQ 구간.*?</section>', text, re.S)
+    assert block_b, "방식 B LoQ 블록이 없습니다"
+    pairs_b = re.findall(r"<dt>([^<]*)</dt><dd>([^<]*)</dd>", block_b.group(0))
+    assert pairs_b == [("LoQ Pass", "2"), ("LoQ Fail", "2"), ("LoQ 판정 불가", "0")]
+    for word in ("TOST", "미결", "차이", "동등"):
+        assert word not in block_b.group(0), word
+
+    block_a = re.search(r'<section class="mode-a"><h2>LoQ 구간.*?</section>', text, re.S)
+    assert block_a, "기존 LoQ 카드가 방식 A 블록에 없습니다"
+    pairs_a = re.findall(r"<dt>([^<]*)</dt><dd>([^<]*)</dd>", block_a.group(0))
+    assert pairs_a == [("TOST로 동등", "1"), ("LoQ 규칙으로 동등", "1"), ("판정 길", "0"),
+                       ("미결", "1"), ("차이", "1")]
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node 가 없습니다")
@@ -1294,3 +1345,27 @@ def test_method_a_columns_and_summary_do_not_depend_on_b_columns():
     summary_without_b = report_v2.summarize(without_b)
     assert summary_without_b["verdict_counts"] == summary["verdict_counts"]
     assert summary_without_b["overall"] == summary["overall"]
+
+
+def test_method_a_default_columns_and_summary_loq_counts_regression():
+    expected_columns = [
+        "data_type", "verdict_final", "judged_by", "center", "center_meas", "ci_low", "ci_high",
+        "ci_low_meas", "ci_high_meas", "delta", "delta_meas", "delta_pct", "sigma_die", "sigma_run",
+        "rsd_pct", "LoQ", "por_median",
+    ]
+    assert list(report_v2.TABLE_DEFAULT_COLUMNS) == expected_columns
+
+    items = method_b_items()
+    for column in expected_columns:
+        if column not in items:
+            items[column] = np.nan
+    table = report_v2.make_table(items)
+    assert [column for column in table.columns if column in expected_columns] == expected_columns
+
+    summary = report_v2.summarize(table)
+    assert summary["verdict_counts"] == {verdict: 1 for verdict in report_v2.VERDICTS}
+    assert summary["overall"] == "차이"
+    assert summary["loq"] == {
+        "n_items": 1, "동등": 0, "TOST로 동등": 0, "LoQ 규칙으로 동등": 0,
+        "판정 길": 0, "미결": 1, "차이": 0,
+    }

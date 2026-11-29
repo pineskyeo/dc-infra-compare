@@ -64,6 +64,9 @@ TABLE_B_DEFAULT_COLUMNS = tuple(
     for replacement in (("verdict_b", "verdict_b_reason", "judged_by_b")
                         if column == "verdict_final" else () if column == "judged_by" else (column,))
 )
+TABLE_A_ONLY_COLUMNS = ("verdict_final", "judged_by", "verdict_basis", "reason", "route")
+TABLE_B_ONLY_COLUMNS = ("verdict_b", "verdict_b_reason", "judged_by_b", "verdict_legacy", "verdict_legacy_reason",
+                        "verdict_legacy_log", "verdict_legacy_log_reason", "verdict_legacy_basis")
 CHUNK_SIZE = 100
 
 
@@ -415,6 +418,10 @@ def _summary_html(summary: dict) -> str:
     loq_rows = "".join(f'<div class="count-card"><dt>{html.escape(label)}</dt><dd>{loq.get(key, 0)}</dd></div>'
                        for key, label in (("TOST로 동등", "TOST로 동등"), ("LoQ 규칙으로 동등", "LoQ 규칙으로 동등"),
                                           ("판정 길", "판정 길"), ("미결", "미결"), ("차이", "차이")))
+    loq_b_counts = {"LoQ Pass": loq_pass, "LoQ Fail": loq_pending + loq_diff,
+                    "LoQ 판정 불가": loq["n_items"] - loq_pass - loq_pending - loq_diff}
+    loq_b_rows = "".join(f'<div class="count-card"><dt>{html.escape(label)}</dt><dd>{count}</dd></div>'
+                         for label, count in loq_b_counts.items())
     headlines = "".join(f"<li>{html.escape(_text(line))}</li>" for line in summary["loq_headline"])
     if not headlines:
         headlines = "<li>LoQ 점검 요약이 없습니다.</li>"
@@ -426,7 +433,8 @@ def _summary_html(summary: dict) -> str:
 <div class="verdict-mode" id="verdict-mode" role="radiogroup" aria-label="판정 방식"><label><input type="radio" name="verdict-mode" value="A" checked> 방식 A (현재: TOST·LoQ)</label><label><input type="radio" name="verdict-mode" value="B"> 방식 B (기존식: shift·sigma)</label></div>
 <section class="mode-a" id="mode-a-cards"><h2>최종 판정</h2><dl class="card-grid">{counts}</dl></section>
 <section class="mode-b" id="mode-b-cards"><h2>기존식 판정 (방식 B)</h2><dl class="card-grid">{legacy}</dl><p class="legacy-reasons">Fail 사유: shift {reason_a} · sigma {reason_b} · shift / sigma {reason_c} · LoQ 미결 {reason_d} · LoQ 차이 {reason_e}</p><p class="legacy-log-rejudged">log 재판정: {legacy_log_rejudged}개 (Fail→Pass {legacy_log_fail_to_pass}개)</p><p class="legacy-loq-converted">LoQ 항목 Pass/Fail 변환: 동등 {loq_pass} → Pass, 미결 {loq_pending}·차이 {loq_diff} → Fail</p></section>
-<h2>LoQ 구간 ({loq["n_items"]} ITEM)</h2><dl class="card-grid">{loq_rows}</dl>
+<section class="mode-a"><h2>LoQ 구간 ({loq["n_items"]} ITEM)</h2><dl class="card-grid">{loq_rows}</dl></section>
+<section class="mode-b"><h2>LoQ 구간 ({loq["n_items"]} ITEM)</h2><dl class="card-grid">{loq_b_rows}</dl></section>
 <h2>LoQ 점검</h2><ul class="headline">{headlines}</ul>
 </main>'''
 
@@ -505,6 +513,7 @@ def _column_docs_html(col_docs: dict[str, dict[str, str]]) -> str:
 ANALYSIS_BODY = '''<main class="page">
 <h1>ITEM 분석</h1>
 <div id="dc-error" class="dc-error" role="alert" hidden></div>
+<div class="verdict-mode" id="verdict-mode" role="radiogroup" aria-label="판정 방식"><label><input type="radio" name="verdict-mode" value="A" checked> 방식 A (현재: TOST·LoQ)</label><label><input type="radio" name="verdict-mode" value="B"> 방식 B (기존식: shift·sigma)</label></div>
 <form id="analysis-search" class="analysis-search"><label>ITEM 검색 <input id="analysis-query" type="search" autocomplete="off"></label><button type="submit">첫 항목 열기</button></form>
 <section id="item-detail" aria-live="polite"></section>
 <section class="charts" aria-label="ITEM 차트"><div id="chart-scatter-lin" class="chart-slot">ITEM 원데이터를 읽는 중</div><div id="chart-scatter-log" class="chart-slot">ITEM 원데이터를 읽는 중</div><div id="chart-box" class="chart-slot">ITEM 원데이터를 읽는 중</div><div id="chart-ci" class="chart-slot">ITEM 원데이터를 읽는 중</div></section>
@@ -654,9 +663,12 @@ def _write_pages(table: pd.DataFrame, summary: dict, out: Path, anon: bool, a: a
                  "chunks": has_raw, "images": a.images, "img_rows": image_rows,
                  "log_bases": list(item_view.LOG_BASES), "overall": summary["overall"], "col_docs": col_docs,
                  "default_cols": list(TABLE_DEFAULT_COLUMNS),
-                 "verdict_modes": {"A": {"column": "verdict_final", "values": list(VERDICTS)},
+                 "verdict_modes": {"A": {"column": "verdict_final", "values": list(VERDICTS),
+                                         "default_cols": list(TABLE_DEFAULT_COLUMNS),
+                                         "hide_cols": list(TABLE_B_ONLY_COLUMNS)},
                                    "B": {"column": "verdict_b", "values": ["Pass", "Fail", "판정 불가"],
-                                         "default_cols": list(TABLE_B_DEFAULT_COLUMNS)}}},
+                                         "default_cols": list(TABLE_B_DEFAULT_COLUMNS),
+                                         "hide_cols": list(TABLE_A_ONLY_COLUMNS)}}},
     }, ensure_ascii=False, allow_nan=False) + ";\n"
     (data / "table.js").write_text(table_text, encoding="utf-8")
     if len(table_text.encode("utf-8")) > 5 * 1024 * 1024:
