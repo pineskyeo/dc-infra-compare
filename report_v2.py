@@ -40,6 +40,7 @@ from report import Namer
 ITEM_COLUMNS = (
     "zone", "data_type", "cls_scale", "route", "verdict_final", "verdict_legacy", "verdict_legacy_reason",
     "verdict_legacy_log", "verdict_legacy_log_reason", "verdict_legacy_basis",
+    "verdict_b", "verdict_b_reason", "judged_by_b",
     "verdict_basis", "judged_by", "reason",
     "center", "calcval", "center_meas", "meas_note", "ci_low", "ci_high", "ci_low_meas", "ci_high_meas",
     "center_log", "ci_low_log", "ci_high_log", "delta", "delta_meas", "delta_log", "abs_delta",
@@ -49,7 +50,7 @@ ITEM_COLUMNS = (
 # 실제 측정 단위 열: 파일 값을 CALCVAL 로 나눈 값. --level 이 없거나 판정할 수 없으면 비운다.
 MEAS_COLUMNS = ("calcval", "center_meas", "meas_note", "ci_low_meas", "ci_high_meas", "delta_meas")
 OVERALL_RULE = "전체 판정 규칙(가정): 차이 ITEM이 1개라도 있으면 전체 차이, 아니면 미결이 있으면 전체 미결, 아니면 동등. 판정 제외는 전체 판정에 넣지 않고 개수로 따로 보인다."
-LEGACY_OVERALL_RULE = "전체 판정 규칙(방식 B): Fail ITEM이 1개라도 있으면 전체 Fail, 아니면 Pass. 판정 불가는 전체 판정에 넣지 않고 개수를 따로 보인다."
+LEGACY_OVERALL_RULE = "전체 판정 규칙(방식 B): Fail ITEM이 1개라도 있으면 전체 Fail, 아니면 Pass. LoQ 미결·차이도 Fail로 세고, 판정 불가는 전체 판정에 넣지 않고 개수를 따로 보인다."
 VERDICTS = ("동등", "미결", "차이", "판정 제외")
 LEGACY_VERDICTS = ("Pass", "Fail", "판정 불가", "동등", "미결", "차이")
 LEGACY_SHIFT_LIMIT = 3.0
@@ -60,8 +61,8 @@ TABLE_DEFAULT_COLUMNS = ("data_type", "verdict_final", "judged_by", "center", "c
 TABLE_B_DEFAULT_COLUMNS = tuple(
     replacement
     for column in TABLE_DEFAULT_COLUMNS
-    for replacement in (("verdict_legacy_log", "verdict_legacy_log_reason", "verdict_legacy_basis")
-                        if column == "verdict_final" else (column,))
+    for replacement in (("verdict_b", "verdict_b_reason", "judged_by_b")
+                        if column == "verdict_final" else () if column == "judged_by" else (column,))
 )
 CHUNK_SIZE = 100
 
@@ -175,6 +176,29 @@ def legacy_verdict_log(row, n_runs: int, linear: tuple[str, str]) -> tuple[str, 
     return "Pass", "", "log"
 
 
+def verdict_b(row, legacy_log) -> tuple[str, str]:
+    """방식 B 표시 판정: LoQ 구간은 동등만 Pass, 미결·차이는 Fail로 바꾼다."""
+    if _text(row.get("zone")) in LOQ_ZONES:
+        final = _text(row.get("verdict_final"))
+        if final == "동등":
+            return "Pass", ""
+        if final in ("미결", "차이"):
+            return "Fail", f"LoQ {final}"
+        return "판정 불가", f"LoQ {final}"
+    return legacy_log[0], legacy_log[1]
+
+
+def judged_by_b(row, basis) -> str:
+    """방식 B 표시 근거를 LoQ, die 부족, shift·sigma log·선형으로 정리한다."""
+    if _text(row.get("zone")) in LOQ_ZONES:
+        return "LoQ"
+    if _text(row.get("zone")) == "die 부족":
+        return "die 부족"
+    if _text(basis) == "log":
+        return "shift·sigma log"
+    return "shift·sigma 선형"
+
+
 def _meas_values(row: dict, levels: dict | None) -> dict:
     """실제 측정 단위 열 여섯 개. 파일 값 = 원측정값 × CALCVAL 이므로 원측정 단위는 파일 값 / CALCVAL."""
     info = None if levels is None else levels.get(str(row["ITEM"]).strip())
@@ -216,7 +240,8 @@ def make_table(items: pd.DataFrame, raw: pd.DataFrame | None = None, anon: bool 
     merged = items.merge(raw, on="ITEM", how="left", sort=False, validate="one_to_one", suffixes=("", "_raw_stats"))
     n_runs = _n_runs(items)
     always = {"data_type", "judged_by", "delta_pct", "verdict_legacy", "verdict_legacy_reason",
-              "verdict_legacy_log", "verdict_legacy_log_reason", "verdict_legacy_basis"}
+              "verdict_legacy_log", "verdict_legacy_log_reason", "verdict_legacy_basis",
+              "verdict_b", "verdict_b_reason", "judged_by_b"}
     present = [c for c in ITEM_COLUMNS if c in always or c in MEAS_COLUMNS or c in items.columns]
     records = []
     namer = Namer(items, anon)
@@ -226,6 +251,7 @@ def make_table(items: pd.DataFrame, raw: pd.DataFrame | None = None, anon: bool 
         meas = _meas_values(row, levels)
         legacy = legacy_verdict(row, n_runs)
         legacy_log = legacy_verdict_log(row, n_runs, legacy)
+        legacy_b = verdict_b(row, legacy_log)
         for col in ITEM_COLUMNS:
             if col == "data_type":
                 out[col] = "LoQ" if zone in LOQ_ZONES else zone
@@ -243,6 +269,12 @@ def make_table(items: pd.DataFrame, raw: pd.DataFrame | None = None, anon: bool 
                 out[col] = legacy_log[1]
             elif col == "verdict_legacy_basis":
                 out[col] = legacy_log[2]
+            elif col == "verdict_b":
+                out[col] = legacy_b[0]
+            elif col == "verdict_b_reason":
+                out[col] = legacy_b[1]
+            elif col == "judged_by_b":
+                out[col] = judged_by_b(row, legacy_log[2])
             elif col in MEAS_COLUMNS:
                 out[col] = meas[col]
             elif col in items.columns:
@@ -253,7 +285,7 @@ def make_table(items: pd.DataFrame, raw: pd.DataFrame | None = None, anon: bool 
 
 
 def legacy_overall(legacy_counts: dict) -> str:
-    """방식 B 전체 판정: Fail 이 1개라도 있으면 Fail, 아니면 Pass. 판정 불가와 LoQ 에서 복사된 동등·미결·차이는 Fail 이 아니다."""
+    """방식 B 전체 판정: Fail 이 1개라도 있으면 Fail, 아니면 Pass. LoQ 미결·차이도 Fail 이며 판정 불가는 Fail 이 아니다."""
     return "Fail" if legacy_counts.get("Fail", 0) else "Pass"
 
 
@@ -265,6 +297,7 @@ def summarize(table: pd.DataFrame) -> dict:
     labels = [_text(r.get("judged_by")) for r in in_loq]
     loq = {
         "n_items": len(in_loq),
+        "동등": sum(_text(r.get("verdict_final")) == "동등" for r in in_loq),
         "TOST로 동등": labels.count("TOST"),
         "LoQ 규칙으로 동등": labels.count("LoQ 규칙"),
         "판정 길": sum(label.startswith("판정 길(") for label in labels),
@@ -280,20 +313,21 @@ def summarize(table: pd.DataFrame) -> dict:
     else:
         overall = "판정 없음"
     legacy_column = "verdict_legacy_log" if "verdict_legacy_log" in table.columns else "verdict_legacy"
-    legacy_reason_column = ("verdict_legacy_log_reason" if legacy_column == "verdict_legacy_log"
-                            else "verdict_legacy_reason")
-    legacy_counts = {v: sum(_text(r.get(legacy_column)) == v for r in records) for v in LEGACY_VERDICTS}
+    legacy_counts_r13 = {v: sum(_text(r.get(legacy_column)) == v for r in records) for v in LEGACY_VERDICTS}
+    legacy_counts = {v: sum(_text(r.get("verdict_b")) == v for r in records)
+                     for v in ("Pass", "Fail", "판정 불가")}
     legacy_counts_linear = {v: sum(_text(r.get("verdict_legacy")) == v for r in records) for v in LEGACY_VERDICTS}
-    legacy_fail_reasons = {r: sum(_text(x.get(legacy_column)) == "Fail" and _text(x.get(legacy_reason_column)) == r
-                                  for x in records)
-                           for r in ("shift", "sigma", "shift / sigma")}
+    legacy_fail_reasons = {reason: sum(_text(r.get("verdict_b")) == "Fail"
+                                       and _text(r.get("verdict_b_reason")) == reason for r in records)
+                           for reason in ("shift", "sigma", "shift / sigma", "LoQ 미결", "LoQ 차이")}
     legacy_log_rejudged = sum(_text(r.get("verdict_legacy_basis")) == "log" for r in records)
     legacy_log_fail_to_pass = sum(_text(r.get("verdict_legacy_basis")) == "log"
                                   and _text(r.get("verdict_legacy")) == "Fail"
                                   and _text(r.get("verdict_legacy_log")) == "Pass" for r in records)
     return {"verdict_counts": verdict_counts, "loq": loq, "overall": overall,
             "overall_rule": OVERALL_RULE, "loq_headline": [],
-            "legacy_counts": legacy_counts, "legacy_fail_reasons": legacy_fail_reasons,
+            "legacy_counts": legacy_counts, "legacy_counts_r13": legacy_counts_r13,
+            "legacy_fail_reasons": legacy_fail_reasons,
             "legacy_counts_linear": legacy_counts_linear, "legacy_log_rejudged": legacy_log_rejudged,
             "legacy_log_fail_to_pass": legacy_log_fail_to_pass,
             "legacy_overall": legacy_overall(legacy_counts)}
@@ -366,15 +400,18 @@ def _summary_html(summary: dict) -> str:
                      for v in VERDICTS)
     legacy_counts = summary.get("legacy_counts", {})
     legacy = "".join(f'<div class="count-card"><dt>{html.escape(v)}</dt><dd>{legacy_counts.get(v, 0)}</dd></div>'
-                     for v in LEGACY_VERDICTS)
+                     for v in ("Pass", "Fail", "판정 불가"))
     legacy_overall_text = html.escape(_text(summary.get("legacy_overall", legacy_overall(summary.get("legacy_counts", {})))))
     legacy_rule = html.escape(LEGACY_OVERALL_RULE)
     n_undecided = summary.get("legacy_counts", {}).get("판정 불가", 0)
     reasons = summary.get("legacy_fail_reasons", {})
-    reason_a, reason_b, reason_c = (reasons.get(r, 0) for r in ("shift", "sigma", "shift / sigma"))
+    reason_a, reason_b, reason_c, reason_d, reason_e = (
+        reasons.get(r, 0) for r in ("shift", "sigma", "shift / sigma", "LoQ 미결", "LoQ 차이"))
     legacy_log_rejudged = summary.get("legacy_log_rejudged", 0)
     legacy_log_fail_to_pass = summary.get("legacy_log_fail_to_pass", 0)
     loq = summary["loq"]
+    loq_pass = loq.get("동등", sum(loq.get(key, 0) for key in ("TOST로 동등", "LoQ 규칙으로 동등", "판정 길")))
+    loq_pending, loq_diff = loq.get("미결", 0), loq.get("차이", 0)
     loq_rows = "".join(f'<div class="count-card"><dt>{html.escape(label)}</dt><dd>{loq.get(key, 0)}</dd></div>'
                        for key, label in (("TOST로 동등", "TOST로 동등"), ("LoQ 규칙으로 동등", "LoQ 규칙으로 동등"),
                                           ("판정 길", "판정 길"), ("미결", "미결"), ("차이", "차이")))
@@ -388,7 +425,7 @@ def _summary_html(summary: dict) -> str:
 <p class="overall-rule">{legacy_rule} (판정 불가 {n_undecided}개)</p></div>
 <div class="verdict-mode" id="verdict-mode" role="radiogroup" aria-label="판정 방식"><label><input type="radio" name="verdict-mode" value="A" checked> 방식 A (현재: TOST·LoQ)</label><label><input type="radio" name="verdict-mode" value="B"> 방식 B (기존식: shift·sigma)</label></div>
 <section class="mode-a" id="mode-a-cards"><h2>최종 판정</h2><dl class="card-grid">{counts}</dl></section>
-<section class="mode-b" id="mode-b-cards"><h2>기존식 판정 (방식 B)</h2><dl class="card-grid">{legacy}</dl><p class="legacy-reasons">Fail 사유: shift {reason_a} · sigma {reason_b} · shift / sigma {reason_c}</p><p class="legacy-log-rejudged">log 재판정: {legacy_log_rejudged}개 (Fail→Pass {legacy_log_fail_to_pass}개)</p></section>
+<section class="mode-b" id="mode-b-cards"><h2>기존식 판정 (방식 B)</h2><dl class="card-grid">{legacy}</dl><p class="legacy-reasons">Fail 사유: shift {reason_a} · sigma {reason_b} · shift / sigma {reason_c} · LoQ 미결 {reason_d} · LoQ 차이 {reason_e}</p><p class="legacy-log-rejudged">log 재판정: {legacy_log_rejudged}개 (Fail→Pass {legacy_log_fail_to_pass}개)</p><p class="legacy-loq-converted">LoQ 항목 Pass/Fail 변환: 동등 {loq_pass} → Pass, 미결 {loq_pending}·차이 {loq_diff} → Fail</p></section>
 <h2>LoQ 구간 ({loq["n_items"]} ITEM)</h2><dl class="card-grid">{loq_rows}</dl>
 <h2>LoQ 점검</h2><ul class="headline">{headlines}</ul>
 </main>'''
@@ -618,7 +655,7 @@ def _write_pages(table: pd.DataFrame, summary: dict, out: Path, anon: bool, a: a
                  "log_bases": list(item_view.LOG_BASES), "overall": summary["overall"], "col_docs": col_docs,
                  "default_cols": list(TABLE_DEFAULT_COLUMNS),
                  "verdict_modes": {"A": {"column": "verdict_final", "values": list(VERDICTS)},
-                                   "B": {"column": "verdict_legacy_log", "values": list(LEGACY_VERDICTS),
+                                   "B": {"column": "verdict_b", "values": ["Pass", "Fail", "판정 불가"],
                                          "default_cols": list(TABLE_B_DEFAULT_COLUMNS)}}},
     }, ensure_ascii=False, allow_nan=False) + ";\n"
     (data / "table.js").write_text(table_text, encoding="utf-8")

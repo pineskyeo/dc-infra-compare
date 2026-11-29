@@ -1326,13 +1326,20 @@
             chartInstances = [];
         }
 
+        function currentVerdictMode() {
+            var checked = document.querySelector("input[name=\"verdict-mode\"]:checked");
+            return checked && checked.value === "B" ? "B" : "A";
+        }
+
         function chartShell(id, title, record) {
             var slot = document.getElementById(id);
             slot.textContent = "";
             slot.className = "chart-slot chart-filled";
             slot.appendChild(make("h3", "chart-title", title));
-            slot.appendChild(make("p", "chart-verdict", display(record.verdict_final) + " · " +
-                                  display(record.judged_by) + " · " + display(record.reason)));
+            var verdictNames = currentVerdictMode() === "B" ?
+                ["verdict_b", "judged_by_b", "verdict_b_reason"] : ["verdict_final", "judged_by", "reason"];
+            slot.appendChild(make("p", "chart-verdict", display(record[verdictNames[0]]) + " · " +
+                                  display(record[verdictNames[1]]) + " · " + display(record[verdictNames[2]])));
             var plot = make("div", "chart-plot");
             slot.appendChild(plot);
             return plot;
@@ -1454,7 +1461,8 @@
                 heading.appendChild(make("small", "item-unit", " " + item.unit));
             }
             var facts = make("dl", "fact-grid");
-            var factNames = ["verdict_final", "judged_by", "reason"];
+            var factNames = currentVerdictMode() === "B" ?
+                ["verdict_b", "judged_by_b", "verdict_b_reason"] : ["verdict_final", "judged_by", "reason"];
             for (var f = 0; f < factNames.length; f += 1) {
                 var fact = make("div", "fact");
                 fact.appendChild(make("dt", "", factNames[f]));
@@ -1553,6 +1561,14 @@
             }
             showError("검색어와 일치하는 ITEM이 없습니다.");
         }));
+        var modeRadios = document.querySelectorAll("input[name=\"verdict-mode\"]");
+        for (var vm = 0; vm < modeRadios.length; vm += 1) {
+            modeRadios[vm].addEventListener("change", guard(function (event) {
+                if (event.currentTarget.checked) {
+                    requestItem();
+                }
+            }));
+        }
         window.addEventListener("hashchange", guard(requestItem));
         window.addEventListener("resize", guard(function () {
             for (var i = 0; i < chartInstances.length; i += 1) {

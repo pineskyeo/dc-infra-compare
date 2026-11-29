@@ -171,6 +171,16 @@ def test_table_js_default_cols_match_constant_and_exist(built):
         assert name in payload["cols"], name
     assert len(set(defaults)) == 17
 
+    b_defaults = payload["meta"]["verdict_modes"]["B"]["default_cols"]
+    assert b_defaults == list(report_v2.TABLE_B_DEFAULT_COLUMNS)
+    assert b_defaults[:4] == ["data_type", "verdict_b", "verdict_b_reason", "judged_by_b"]
+    assert "verdict_final" not in b_defaults
+    assert "judged_by" not in b_defaults
+    assert "verdict_legacy_log" not in b_defaults
+    assert len(set(b_defaults)) == len(b_defaults)
+    for name in b_defaults:
+        assert name in payload["cols"], name
+
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node 가 없습니다")
 def test_report_js_row_passes_and_visible_column_order():
@@ -280,24 +290,21 @@ def full_legacy(counts):
 
 
 def test_legacy_overall_rule():
-    # Fail 이 1개라도 있으면 전체 Fail. 나머지 값은 무관하다.
-    assert report_v2.legacy_overall(full_legacy({"Fail": 1})) == "Fail"
-    assert report_v2.legacy_overall(full_legacy({"Fail": 1, "Pass": 9, "판정 불가": 4, "동등": 2, "미결": 1, "차이": 3})) == "Fail"
-    assert report_v2.legacy_overall(full_legacy({"Fail": 5, "Pass": 3, "판정 불가": 2})) == "Fail"
+    # Fail 이 1개라도 있으면 전체 Fail. Pass 와 판정 불가 개수는 무관하다.
+    assert report_v2.legacy_overall({"Pass": 0, "Fail": 1, "판정 불가": 0}) == "Fail"
+    assert report_v2.legacy_overall({"Pass": 9, "Fail": 1, "판정 불가": 4}) == "Fail"
+    assert report_v2.legacy_overall({"Pass": 3, "Fail": 5, "판정 불가": 2}) == "Fail"
 
-    # Fail 이 없으면 전체 Pass. 판정 불가와 LoQ 에서 복사된 동등·미결·차이는 Fail 이 아니다.
-    assert report_v2.legacy_overall(full_legacy({"Fail": 0, "Pass": 7})) == "Pass"
-    assert report_v2.legacy_overall(full_legacy({"Fail": 0, "판정 불가": 3})) == "Pass"
-    assert report_v2.legacy_overall(full_legacy({"Pass": 4, "판정 불가": 2})) == "Pass"
-    assert report_v2.legacy_overall(full_legacy({"Fail": 0, "차이": 5})) == "Pass"
-    assert report_v2.legacy_overall(full_legacy({"Fail": 0, "미결": 2})) == "Pass"
-    assert report_v2.legacy_overall(full_legacy({"Fail": 0, "동등": 6})) == "Pass"
-    assert report_v2.legacy_overall(full_legacy({})) == "Pass"
+    # Fail 이 없으면 전체 Pass. 판정 불가는 Fail 이 아니다.
+    assert report_v2.legacy_overall({"Pass": 7, "Fail": 0, "판정 불가": 0}) == "Pass"
+    assert report_v2.legacy_overall({"Pass": 0, "Fail": 0, "판정 불가": 3}) == "Pass"
+    assert report_v2.legacy_overall({"Pass": 4, "Fail": 0, "판정 불가": 2}) == "Pass"
+    assert report_v2.legacy_overall({}) == "Pass"
 
-    # summarize: 전체 Fail 은 verdict_legacy 로, 방식 A 전체 판정과 판정 개수는 verdict_final 로만 센다.
+    # summarize: 전체 Fail 은 verdict_b 로, 방식 A 전체 판정과 판정 개수는 verdict_final 로만 센다.
     table = pd.DataFrame([
-        {"verdict_final": "차이", "zone": "정량", "verdict_legacy": "Fail", "verdict_legacy_reason": "shift"},
-        {"verdict_final": "동등", "zone": "정량", "verdict_legacy": "Pass", "verdict_legacy_reason": ""},
+        {"verdict_final": "차이", "zone": "정량", "verdict_b": "Fail", "verdict_b_reason": "shift"},
+        {"verdict_final": "동등", "zone": "정량", "verdict_b": "Pass", "verdict_b_reason": ""},
     ])
     summary = report_v2.summarize(table)
     assert summary["legacy_overall"] == "Fail"
@@ -307,9 +314,9 @@ def test_legacy_overall_rule():
     assert summary["verdict_counts"]["미결"] == 0
 
     table = pd.DataFrame([
-        {"verdict_final": "동등", "zone": "정량", "verdict_legacy": "Pass", "verdict_legacy_reason": ""},
-        {"verdict_final": "미결", "zone": "정량", "verdict_legacy": "판정 불가", "verdict_legacy_reason": "값 없음"},
-        {"verdict_final": "차이", "zone": "정량", "verdict_legacy": "차이", "verdict_legacy_reason": ""},
+        {"verdict_final": "동등", "zone": "정량", "verdict_b": "Pass", "verdict_b_reason": ""},
+        {"verdict_final": "미결", "zone": "정량", "verdict_b": "판정 불가", "verdict_b_reason": "값 없음"},
+        {"verdict_final": "차이", "zone": "정량", "verdict_b": "Pass", "verdict_b_reason": ""},
     ])
     summary = report_v2.summarize(table)
     assert summary["legacy_overall"] == "Pass"
@@ -379,7 +386,7 @@ def test_table_page_has_verdict_mode_switch(built):
     payload = read_assignment(folder / "data" / "table.js", "__dcTable")
     assert payload["meta"]["verdict_modes"] == {
         "A": {"column": "verdict_final", "values": list(report_v2.VERDICTS)},
-        "B": {"column": "verdict_legacy_log", "values": list(report_v2.LEGACY_VERDICTS),
+        "B": {"column": "verdict_b", "values": ["Pass", "Fail", "판정 불가"],
               "default_cols": list(report_v2.TABLE_B_DEFAULT_COLUMNS)},
     }
     assert payload["meta"]["default_cols"] == list(report_v2.TABLE_DEFAULT_COLUMNS)
@@ -407,22 +414,26 @@ def test_index_page_has_verdict_mode_switch_and_both_card_sets(built):
     final_counts = table_csv["verdict_final"].astype(str).value_counts()
     assert [(v, int(n)) for v, n in pairs_a] == [(v, int(final_counts.get(v, 0))) for v in report_v2.VERDICTS]
 
-    # 방식 B 카드: 기존식 판정 (verdict_legacy), 0 건도 포함
+    # 방식 B 카드: 표시 판정 (verdict_b), 0 건도 포함
     section_b = re.search(r'id="mode-b-cards".*?</section>', text, re.S)
     assert section_b, "mode-b-cards 섹션이 없습니다"
     pairs_b = re.findall(r"<dt>([^<]*)</dt><dd>([^<]*)</dd>", section_b.group(0))
-    legacy_counts_csv = table_csv["verdict_legacy"].astype(str).value_counts()
-    assert [(v, int(n)) for v, n in pairs_b] == [(v, int(legacy_counts_csv.get(v, 0)))
-                                                  for v in report_v2.LEGACY_VERDICTS]
+    b_counts_csv = table_csv["verdict_b"].astype(str).value_counts()
+    b_verdicts = ("Pass", "Fail", "판정 불가")
+    assert [(v, int(n)) for v, n in pairs_b] == [(v, int(b_counts_csv.get(v, 0))) for v in b_verdicts]
 
-    # Fail 사유 줄: table.csv 의 Fail 행을 사유별로 센 값과 같아야 한다.
+    # Fail 사유 줄: table.csv 의 표시 Fail 행을 사유별로 센 값과 같아야 한다.
     reasons_line = re.search(r'<p class="legacy-reasons">([^<]*)</p>', section_b.group(0))
     assert reasons_line, "legacy-reasons 줄이 없습니다"
-    reasons_match = re.fullmatch(r"Fail 사유: shift (\d+) · sigma (\d+) · shift / sigma (\d+)", reasons_line.group(1))
+    reasons_match = re.fullmatch(
+        r"Fail 사유: shift (\d+) · sigma (\d+) · shift / sigma (\d+) · LoQ 미결 (\d+) · LoQ 차이 (\d+)",
+        reasons_line.group(1),
+    )
     assert reasons_match, reasons_line.group(1)
-    fail_rows = table_csv[table_csv["verdict_legacy"] == "Fail"]
-    fail_reason_counts = fail_rows["verdict_legacy_reason"].value_counts()
-    expected_reasons = [int(fail_reason_counts.get(r, 0)) for r in ("shift", "sigma", "shift / sigma")]
+    fail_rows = table_csv[table_csv["verdict_b"] == "Fail"]
+    fail_reason_counts = fail_rows["verdict_b_reason"].value_counts()
+    reason_names = ("shift", "sigma", "shift / sigma", "LoQ 미결", "LoQ 차이")
+    expected_reasons = [int(fail_reason_counts.get(r, 0)) for r in reason_names]
     assert [int(g) for g in reasons_match.groups()] == expected_reasons
 
     # summary.json: 방식 A 판정 개수는 그대로, overall 은 같은 의미, 방식 B 값은 table.csv 와 같다.
@@ -439,15 +450,19 @@ def test_index_page_has_verdict_mode_switch_and_both_card_sets(built):
     else:
         expected_overall = "판정 없음"
     assert summary["overall"] == expected_overall
-    assert summary["legacy_counts"] == {v: int(legacy_counts_csv.get(v, 0)) for v in report_v2.LEGACY_VERDICTS}
-    assert summary["legacy_fail_reasons"] == dict(zip(("shift", "sigma", "shift / sigma"), expected_reasons))
+    assert summary["legacy_counts"] == {v: int(b_counts_csv.get(v, 0)) for v in b_verdicts}
+    legacy_log_counts_csv = table_csv["verdict_legacy_log"].astype(str).value_counts()
+    assert summary["legacy_counts_r13"] == {
+        v: int(legacy_log_counts_csv.get(v, 0)) for v in report_v2.LEGACY_VERDICTS
+    }
+    assert summary["legacy_fail_reasons"] == dict(zip(reason_names, expected_reasons))
 
     # 익명 출력도 같은 라디오 줄을 가진다.
     anon_text = (built["out"] / "report_anon" / "index.html").read_text(encoding="utf-8")
     assert radios in anon_text
 
     # 전체 판정 블록: 방식 A 는 verdict_final, 방식 B 는 summary["legacy_overall"] (Fail 이 있으면 Fail).
-    assert summary["legacy_overall"] == ("Fail" if legacy_counts_csv.get("Fail", 0) else "Pass")
+    assert summary["legacy_overall"] == ("Fail" if b_counts_csv.get("Fail", 0) else "Pass")
     assert summary["legacy_overall"] == report_v2.legacy_overall(summary["legacy_counts"])
 
     block_a = re.search(r'id="mode-a-overall".*?</div>', text, re.S)
@@ -1165,10 +1180,14 @@ def test_summary_json_counts_linear_and_final_log_verdicts_separately(tmp_path):
     saved = json.loads((tmp_path / "report" / "summary.json").read_text(encoding="utf-8"))
     assert table["verdict_legacy"].tolist() == ["Fail", "Pass"]
     assert table["verdict_legacy_log"].tolist() == ["Pass", "Pass"]
+    assert table["verdict_b"].tolist() == ["Pass", "Pass"]
     assert saved == summary
     assert saved["legacy_counts_linear"] == full_legacy({"Fail": 1, "Pass": 1})
-    assert saved["legacy_counts"] == full_legacy({"Pass": 2})
-    assert saved["legacy_fail_reasons"] == {"shift": 0, "sigma": 0, "shift / sigma": 0}
+    assert saved["legacy_counts"] == {"Pass": 2, "Fail": 0, "판정 불가": 0}
+    assert saved["legacy_counts_r13"] == full_legacy({"Pass": 2})
+    assert saved["legacy_fail_reasons"] == {
+        "shift": 0, "sigma": 0, "shift / sigma": 0, "LoQ 미결": 0, "LoQ 차이": 0,
+    }
     assert saved["legacy_overall"] == "Pass"
     assert saved["legacy_log_rejudged"] == 1
     assert saved["legacy_log_fail_to_pass"] == 1
@@ -1183,3 +1202,95 @@ def test_legacy_log_columns_come_right_after_legacy_reason():
     assert columns[i + 1:i + 4] == [
         "verdict_legacy_log", "verdict_legacy_log_reason", "verdict_legacy_basis",
     ]
+
+
+def method_b_items():
+    rows = [
+        legacy_log_row(zone="검출한계 이하", verdict_final="미결", shift=9.0, sigma=9.0,
+                       log_shift=0.0, log_sigma=1.0),
+        legacy_log_row(route="선형 TOST", zone="die 부족", verdict_final="판정 제외",
+                       shift=1.0, sigma=1.0, log_shift=9.0, log_sigma=9.0),
+        legacy_log_row(shift=4.0, log_shift=1.0, log_sigma=1.0),
+        legacy_log_row(route="선형 TOST", verdict_final="동등", shift=4.0,
+                       log_shift=0.0, log_sigma=1.0),
+    ]
+    for row, basis in zip(rows, ("log", "delta", "log", "delta")):
+        row["verdict_basis"] = basis
+    items = pd.DataFrame(rows)
+    items.insert(0, "ITEM", ["LOQ_PENDING", "DIE_SHORT", "LOG_PASS", "LINEAR_FAIL"])
+    return items
+
+
+@pytest.mark.parametrize("final,expected", [
+    ("동등", ("Pass", "")),
+    ("미결", ("Fail", "LoQ 미결")),
+    ("차이", ("Fail", "LoQ 차이")),
+])
+def test_verdict_b_converts_loq_final_verdicts(final, expected):
+    for zone in ("검출한계 이하", "검출~정량"):
+        row = legacy_log_row(zone=zone, verdict_final=final)
+        assert report_v2.verdict_b(row, ("무시할 판정", "무시할 사유")) == expected, zone
+
+
+def test_verdict_b_non_loq_matches_legacy_log_verdict_and_reason():
+    items = method_b_items()
+    for index in (2, 3):
+        row = items.iloc[index].to_dict()
+        _, legacy_log = linear_and_log_verdicts(row)
+        assert report_v2.verdict_b(row, legacy_log) == legacy_log[:2]
+
+
+def test_judged_by_b_four_labels_and_b_columns_never_contain_tost():
+    items = method_b_items()
+    labels = ["LoQ", "die 부족", "shift·sigma log", "shift·sigma 선형"]
+    for (_, row), basis, expected in zip(items.iterrows(), ("linear", "linear", "log", "linear"), labels):
+        assert report_v2.judged_by_b(row.to_dict(), basis) == expected
+
+    table = report_v2.make_table(items)
+    assert table["judged_by_b"].tolist() == labels
+    assert table["verdict_b"].tolist() == ["Fail", "판정 불가", "Pass", "Fail"]
+    for column in ("judged_by_b", "verdict_b", "verdict_b_reason"):
+        assert all("TOST" not in str(value) for value in table[column]), column
+
+
+def test_summarize_uses_b_counts_fail_rule_and_keeps_r13_counts():
+    # 유일한 B 비-Pass 행이 LoQ 미결 하나다. 나머지 ITEM 은 log 재판정으로 Pass 다.
+    items = method_b_items().iloc[[0, 2]].reset_index(drop=True)
+    table = report_v2.make_table(items)
+    summary = report_v2.summarize(table)
+
+    assert list(summary["legacy_counts"]) == ["Pass", "Fail", "판정 불가"]
+    assert summary["legacy_counts"] == {"Pass": 1, "Fail": 1, "판정 불가": 0}
+    assert summary["legacy_fail_reasons"]["LoQ 미결"] == 1
+    assert summary["legacy_overall"] == "Fail"
+
+    expected_r13 = {
+        verdict: int((table["verdict_legacy_log"] == verdict).sum())
+        for verdict in report_v2.LEGACY_VERDICTS
+    }
+    assert expected_r13 == full_legacy({"Pass": 1, "미결": 1})
+    assert summary["legacy_counts_r13"] == expected_r13
+
+
+def test_method_a_columns_and_summary_do_not_depend_on_b_columns():
+    items = method_b_items()
+    table = report_v2.make_table(items)
+
+    assert table["verdict_final"].tolist() == ["미결", "판정 제외", "차이", "동등"]
+    assert table["route"].tolist() == ["log TOST", "선형 TOST", "log TOST", "선형 TOST"]
+    for (_, source), (_, actual) in zip(items.iterrows(), table.iterrows()):
+        source = source.to_dict()
+        linear, legacy_log = linear_and_log_verdicts(source)
+        assert actual["judged_by"] == report_v2.judged_by(source)
+        assert (actual["verdict_legacy"], actual["verdict_legacy_reason"]) == linear
+        assert (actual["verdict_legacy_log"], actual["verdict_legacy_log_reason"],
+                actual["verdict_legacy_basis"]) == legacy_log
+
+    summary = report_v2.summarize(table)
+    assert summary["verdict_counts"] == {verdict: 1 for verdict in report_v2.VERDICTS}
+    assert summary["overall"] == "차이"
+
+    without_b = table.drop(columns=["verdict_b", "verdict_b_reason", "judged_by_b"])
+    summary_without_b = report_v2.summarize(without_b)
+    assert summary_without_b["verdict_counts"] == summary["verdict_counts"]
+    assert summary_without_b["overall"] == summary["overall"]
