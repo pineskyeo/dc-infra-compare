@@ -612,6 +612,24 @@ class LoqBook:
             lines.append(f"LoQ 근처 ITEM {g.n_near:,}개는 정량 구간이라 보통 판정을 탔고 여기서 세지 않았다.")
         return lines
 
+    def headline_lines_b(self) -> list[str]:
+        """방식 B 한눈에 블록: LoQ 아래 ITEM 을 Pass/Fail 로 보인다."""
+        g = self.summary.ledger
+        f = g.final
+        lines = [f"LoQ 아래 ITEM {g.n_zone:,}개 (전체 {g.n_total:,}개 중): Pass {f['동등']:,} · "
+                 f"Fail {f['미결'] + f['차이']:,}"]
+        flagged = ("재확인 결과 없음" if g.rule_flagged is None
+                   else f"그중 재확인 '확인 필요' {g.rule_flagged:,}개")
+        lines.append(f"LoQ 규칙이 없었다면 Fail {g.rule_tost['차이'] + g.rule_tost['미결']:,}개 → "
+                     f"LoQ 규칙으로 Pass {g.rule_pass:,}개. {flagged}.")
+        if g.stage3:
+            lines.append(" · ".join(f"판정 길({route})이 Fail 을 Pass 로 바꾼 ITEM {n:,}개"
+                                    for route, n in g.stage3.items()) + ".")
+        lines.append(self.check_line())
+        if g.n_near:
+            lines.append(f"LoQ 근처 ITEM {g.n_near:,}개는 정량 구간이라 보통 판정을 탔고 여기서 세지 않았다.")
+        return lines
+
     def bias_lines(self) -> list[str]:
         """방법과 한계의 치우침과 그 방향. 시험이 있으면 그 숫자 (배수 없는 ITEM 수, DOE 잡음 비) 를 넣는다."""
         c = self.check

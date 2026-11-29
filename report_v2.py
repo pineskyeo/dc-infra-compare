@@ -50,7 +50,7 @@ ITEM_COLUMNS = (
 # 실제 측정 단위 열: 파일 값을 CALCVAL 로 나눈 값. --level 이 없거나 판정할 수 없으면 비운다.
 MEAS_COLUMNS = ("calcval", "center_meas", "meas_note", "ci_low_meas", "ci_high_meas", "delta_meas")
 OVERALL_RULE = "전체 판정 규칙(가정): 차이 ITEM이 1개라도 있으면 전체 차이, 아니면 미결이 있으면 전체 미결, 아니면 동등. 판정 제외는 전체 판정에 넣지 않고 개수로 따로 보인다."
-LEGACY_OVERALL_RULE = "전체 판정 규칙(방식 B): Fail ITEM이 1개라도 있으면 전체 Fail, 아니면 Pass. LoQ 미결·차이도 Fail로 세고, 판정 불가는 전체 판정에 넣지 않고 개수를 따로 보인다."
+LEGACY_OVERALL_RULE = "전체 판정 규칙(방식 B): Fail ITEM이 1개라도 있으면 전체 Fail, 아니면 Pass. LoQ 구간 Fail 도 Fail 로 세고, 판정 불가는 전체 판정에 넣지 않고 개수를 따로 보인다."
 VERDICTS = ("동등", "미결", "차이", "판정 제외")
 LEGACY_VERDICTS = ("Pass", "Fail", "판정 불가", "동등", "미결", "차이")
 LEGACY_SHIFT_LIMIT = 3.0
@@ -186,8 +186,8 @@ def verdict_b(row, legacy_log) -> tuple[str, str]:
         if final == "동등":
             return "Pass", ""
         if final in ("미결", "차이"):
-            return "Fail", f"LoQ {final}"
-        return "판정 불가", f"LoQ {final}"
+            return "Fail", "LoQ"
+        return "판정 불가", "LoQ 판정 불가"
     return legacy_log[0], legacy_log[1]
 
 
@@ -322,13 +322,13 @@ def summarize(table: pd.DataFrame) -> dict:
     legacy_counts_linear = {v: sum(_text(r.get("verdict_legacy")) == v for r in records) for v in LEGACY_VERDICTS}
     legacy_fail_reasons = {reason: sum(_text(r.get("verdict_b")) == "Fail"
                                        and _text(r.get("verdict_b_reason")) == reason for r in records)
-                           for reason in ("shift", "sigma", "shift / sigma", "LoQ 미결", "LoQ 차이")}
+                           for reason in ("shift", "sigma", "shift / sigma", "LoQ")}
     legacy_log_rejudged = sum(_text(r.get("verdict_legacy_basis")) == "log" for r in records)
     legacy_log_fail_to_pass = sum(_text(r.get("verdict_legacy_basis")) == "log"
                                   and _text(r.get("verdict_legacy")) == "Fail"
                                   and _text(r.get("verdict_legacy_log")) == "Pass" for r in records)
     return {"verdict_counts": verdict_counts, "loq": loq, "overall": overall,
-            "overall_rule": OVERALL_RULE, "loq_headline": [],
+            "overall_rule": OVERALL_RULE, "loq_headline": [], "loq_headline_b": [],
             "legacy_counts": legacy_counts, "legacy_counts_r13": legacy_counts_r13,
             "legacy_fail_reasons": legacy_fail_reasons,
             "legacy_counts_linear": legacy_counts_linear, "legacy_log_rejudged": legacy_log_rejudged,
@@ -359,7 +359,9 @@ def write_reports(out: Path, anon: bool = False,
     summary = summarize(table)
     if (out / "loq" / "loq_items.csv").is_file():
         namer = Namer(items, anon)
-        summary["loq_headline"] = [_anon_text(line, namer, anon) for line in loq_check.load(out).headline_lines()]
+        book = loq_check.load(out)
+        summary["loq_headline"] = [_anon_text(line, namer, anon) for line in book.headline_lines()]
+        summary["loq_headline_b"] = [_anon_text(line, namer, anon) for line in book.headline_lines_b()]
     folder = out / ("report_anon" if anon else "report")
     folder.mkdir(parents=True, exist_ok=True)
     table.to_csv(folder / "table.csv", index=False, encoding="utf-8-sig")
@@ -408,8 +410,9 @@ def _summary_html(summary: dict) -> str:
     legacy_rule = html.escape(LEGACY_OVERALL_RULE)
     n_undecided = summary.get("legacy_counts", {}).get("판정 불가", 0)
     reasons = summary.get("legacy_fail_reasons", {})
-    reason_a, reason_b, reason_c, reason_d, reason_e = (
-        reasons.get(r, 0) for r in ("shift", "sigma", "shift / sigma", "LoQ 미결", "LoQ 차이"))
+    reason_a, reason_b, reason_c = (
+        reasons.get(r, 0) for r in ("shift", "sigma", "shift / sigma"))
+    reason_loq = reasons.get("LoQ", 0)
     legacy_log_rejudged = summary.get("legacy_log_rejudged", 0)
     legacy_log_fail_to_pass = summary.get("legacy_log_fail_to_pass", 0)
     loq = summary["loq"]
@@ -425,6 +428,9 @@ def _summary_html(summary: dict) -> str:
     headlines = "".join(f"<li>{html.escape(_text(line))}</li>" for line in summary["loq_headline"])
     if not headlines:
         headlines = "<li>LoQ 점검 요약이 없습니다.</li>"
+    headlines_b = "".join(f"<li>{html.escape(_text(line))}</li>" for line in summary.get("loq_headline_b", []))
+    if not headlines_b:
+        headlines_b = "<li>LoQ 점검 요약이 없습니다.</li>"
     return f'''<main class="page">
 <div class="mode-a" id="mode-a-overall"><h1 class="overall">전체 판정: {overall}</h1>
 <p class="overall-rule">{rule}</p></div>
@@ -432,10 +438,11 @@ def _summary_html(summary: dict) -> str:
 <p class="overall-rule">{legacy_rule} (판정 불가 {n_undecided}개)</p></div>
 <div class="verdict-mode" id="verdict-mode" role="radiogroup" aria-label="판정 방식"><label><input type="radio" name="verdict-mode" value="A" checked> 방식 A (현재: TOST·LoQ)</label><label><input type="radio" name="verdict-mode" value="B"> 방식 B (기존식: shift·sigma)</label></div>
 <section class="mode-a" id="mode-a-cards"><h2>최종 판정</h2><dl class="card-grid">{counts}</dl></section>
-<section class="mode-b" id="mode-b-cards"><h2>기존식 판정 (방식 B)</h2><dl class="card-grid">{legacy}</dl><p class="legacy-reasons">Fail 사유: shift {reason_a} · sigma {reason_b} · shift / sigma {reason_c} · LoQ 미결 {reason_d} · LoQ 차이 {reason_e}</p><p class="legacy-log-rejudged">log 재판정: {legacy_log_rejudged}개 (Fail→Pass {legacy_log_fail_to_pass}개)</p><p class="legacy-loq-converted">LoQ 항목 Pass/Fail 변환: 동등 {loq_pass} → Pass, 미결 {loq_pending}·차이 {loq_diff} → Fail</p></section>
+<section class="mode-b" id="mode-b-cards"><h2>기존식 판정 (방식 B)</h2><dl class="card-grid">{legacy}</dl><p class="legacy-reasons">Fail 사유: shift {reason_a} · sigma {reason_b} · shift / sigma {reason_c} · LoQ Fail {reason_loq}</p><p class="legacy-log-rejudged">log 재판정: {legacy_log_rejudged}개 (Fail→Pass {legacy_log_fail_to_pass}개)</p><p class="legacy-loq-converted">LoQ 항목: Pass {loq_pass} · Fail {loq_pending + loq_diff} (방식 A 의 LoQ 판정을 Pass/Fail 로 바꿈)</p></section>
 <section class="mode-a"><h2>LoQ 구간 ({loq["n_items"]} ITEM)</h2><dl class="card-grid">{loq_rows}</dl></section>
 <section class="mode-b"><h2>LoQ 구간 ({loq["n_items"]} ITEM)</h2><dl class="card-grid">{loq_b_rows}</dl></section>
-<h2>LoQ 점검</h2><ul class="headline">{headlines}</ul>
+<section class="mode-a"><h2>LoQ 점검</h2><ul class="headline">{headlines}</ul></section>
+<section class="mode-b"><h2>LoQ 점검</h2><ul class="headline">{headlines_b}</ul></section>
 </main>'''
 
 
@@ -494,9 +501,10 @@ def _column_docs_html(col_docs: dict[str, dict[str, str]]) -> str:
         "ms3 limit % = 3 · σ_ref / |median_ref| × 100 (median_ref = 0 이면 빈 칸)",
         "σ = 표본 표준편차(n−1)",
         "가공 없음 (원 데이터 전체): 원 중앙값·표본 표준편차·median shift·sigma ratio 는 die 를 맞추거나 튀는 값을 빼지 않은 원데이터 전체로 계산",
-        OVERALL_RULE,
     )
     fixed_html = "".join(f"<li>{html.escape(sentence)}</li>" for sentence in fixed)
+    fixed_html += (f'<li class="mode-a">{html.escape(OVERALL_RULE)}</li>'
+                   f'<li class="mode-b">{html.escape(LEGACY_OVERALL_RULE)}</li>')
     rows = "".join(
         "<tr>"
         f"<td>{html.escape(column)}</td><td>{html.escape(doc['name'])}</td>"

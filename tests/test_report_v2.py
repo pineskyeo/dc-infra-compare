@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 import dcc  # noqa: E402
 import golden_cases as gc  # noqa: E402
 import item_view  # noqa: E402
+import loq_check  # noqa: E402
 import por_doe_compare  # noqa: E402
 import report_v2  # noqa: E402
 import simple_xlsx  # noqa: E402
@@ -454,13 +455,13 @@ def test_index_page_has_verdict_mode_switch_and_both_card_sets(built):
     reasons_line = re.search(r'<p class="legacy-reasons">([^<]*)</p>', section_b.group(0))
     assert reasons_line, "legacy-reasons 줄이 없습니다"
     reasons_match = re.fullmatch(
-        r"Fail 사유: shift (\d+) · sigma (\d+) · shift / sigma (\d+) · LoQ 미결 (\d+) · LoQ 차이 (\d+)",
+        r"Fail 사유: shift (\d+) · sigma (\d+) · shift / sigma (\d+) · LoQ Fail (\d+)",
         reasons_line.group(1),
     )
     assert reasons_match, reasons_line.group(1)
     fail_rows = table_csv[table_csv["verdict_b"] == "Fail"]
     fail_reason_counts = fail_rows["verdict_b_reason"].value_counts()
-    reason_names = ("shift", "sigma", "shift / sigma", "LoQ 미결", "LoQ 차이")
+    reason_names = ("shift", "sigma", "shift / sigma", "LoQ")
     expected_reasons = [int(fail_reason_counts.get(r, 0)) for r in reason_names]
     assert [int(g) for g in reasons_match.groups()] == expected_reasons
 
@@ -1269,7 +1270,7 @@ def test_summary_json_counts_linear_and_final_log_verdicts_separately(tmp_path):
     assert saved["legacy_counts"] == {"Pass": 2, "Fail": 0, "판정 불가": 0}
     assert saved["legacy_counts_r13"] == full_legacy({"Pass": 2})
     assert saved["legacy_fail_reasons"] == {
-        "shift": 0, "sigma": 0, "shift / sigma": 0, "LoQ 미결": 0, "LoQ 차이": 0,
+        "shift": 0, "sigma": 0, "shift / sigma": 0, "LoQ": 0,
     }
     assert saved["legacy_overall"] == "Pass"
     assert saved["legacy_log_rejudged"] == 1
@@ -1306,8 +1307,9 @@ def method_b_items():
 
 @pytest.mark.parametrize("final,expected", [
     ("동등", ("Pass", "")),
-    ("미결", ("Fail", "LoQ 미결")),
-    ("차이", ("Fail", "LoQ 차이")),
+    ("미결", ("Fail", "LoQ")),
+    ("차이", ("Fail", "LoQ")),
+    ("판정 제외", ("판정 불가", "LoQ 판정 불가")),
 ])
 def test_verdict_b_converts_loq_final_verdicts(final, expected):
     for zone in ("검출한계 이하", "검출~정량"):
@@ -1344,7 +1346,7 @@ def test_summarize_uses_b_counts_fail_rule_and_keeps_r13_counts():
 
     assert list(summary["legacy_counts"]) == ["Pass", "Fail", "판정 불가"]
     assert summary["legacy_counts"] == {"Pass": 1, "Fail": 1, "판정 불가": 0}
-    assert summary["legacy_fail_reasons"]["LoQ 미결"] == 1
+    assert summary["legacy_fail_reasons"]["LoQ"] == 1
     assert summary["legacy_overall"] == "Fail"
 
     expected_r13 = {
@@ -1401,3 +1403,152 @@ def test_method_a_default_columns_and_summary_loq_counts_regression():
         "n_items": 1, "동등": 0, "TOST로 동등": 0, "LoQ 규칙으로 동등": 0,
         "판정 길": 0, "미결": 1, "차이": 0,
     }
+
+
+# ---------------------------------------------------------------- 방식 B 말 (R14d)
+
+B_BANNED = ("TOST", "동등", "미결", "차이")
+
+
+def synthetic_book(stage3=None, rule_flagged=1, n_near=2):
+    ledger = loq_check.Ledger(
+        n_total=20, n_zone=9, n_near=n_near, final={"동등": 4, "미결": 3, "차이": 2},
+        passes={"이동이 허용폭 안": 1, "DOE 구간도 LoQ 아래": 2}, rule_pass=3,
+        rule_tost={"차이": 2, "미결": 1}, rule_flagged=rule_flagged,
+        stage3={"절대 허용폭": 1} if stage3 is None else stage3)
+    return loq_check.LoqBook(Path("syn"), loq_check.LoqSummary(ledger, None), pd.DataFrame(), None)
+
+
+def test_headline_lines_b_maps_counts_to_pass_fail_without_a_words():
+    book = synthetic_book()
+    check = book.check_line()
+    near = "LoQ 근처 ITEM 2개는 정량 구간이라 보통 판정을 탔고 여기서 세지 않았다."
+    assert book.headline_lines_b() == [
+        "LoQ 아래 ITEM 9개 (전체 20개 중): Pass 4 · Fail 5",
+        "LoQ 규칙이 없었다면 Fail 3개 → LoQ 규칙으로 Pass 3개. 그중 재확인 '확인 필요' 1개.",
+        "판정 길(절대 허용폭)이 Fail 을 Pass 로 바꾼 ITEM 1개.",
+        check,
+        near,
+    ]
+    for line in book.headline_lines_b():
+        for word in B_BANNED:
+            assert word not in line, (word, line)
+
+    # 방식 A 문장은 그대로다.
+    assert book.headline_lines() == [
+        "LoQ 아래 ITEM 9개 (전체 20개 중): 동등 4 · 미결 3 · 차이 2",
+        "LoQ 규칙이 없었다면 차이 2개·미결 1개 → LoQ 규칙으로 동등 3개. 그중 재확인 '확인 필요' 1개.",
+        "판정 길(절대 허용폭)이 2단계 차이·미결을 동등으로 바꾼 ITEM 1개.",
+        check,
+        near,
+    ]
+    assert "동등 " in book.headline_lines()[0]
+
+    # 판정 길·근처 ITEM 이 없고 재확인 결과가 없으면 그 줄은 빠지고 나머지 숫자는 같다.
+    bare = synthetic_book(stage3={}, rule_flagged=None, n_near=0)
+    lines_b = bare.headline_lines_b()
+    assert lines_b == [
+        "LoQ 아래 ITEM 9개 (전체 20개 중): Pass 4 · Fail 5",
+        "LoQ 규칙이 없었다면 Fail 3개 → LoQ 규칙으로 Pass 3개. 재확인 결과 없음.",
+        bare.check_line(),
+    ]
+    assert len(bare.headline_lines()) == len(lines_b)
+    for line in lines_b:
+        for word in B_BANNED:
+            assert word not in line, (word, line)
+
+
+@pytest.mark.parametrize("final,expected", [
+    ("동등", ("Pass", "")),
+    ("미결", ("Fail", "LoQ")),
+    ("차이", ("Fail", "LoQ")),
+    ("판정 제외", ("판정 불가", "LoQ 판정 불가")),
+])
+def test_verdict_b_loq_zone_ignores_legacy_log(final, expected):
+    for zone in ("검출한계 이하", "검출~정량"):
+        row = {"zone": zone, "verdict_final": final}
+        assert report_v2.verdict_b(row, ("Fail", "shift")) == expected, zone
+
+
+def test_summarize_legacy_fail_reasons_keys_and_loq_count():
+    table = pd.DataFrame([
+        {"zone": "정량", "verdict_final": "차이", "verdict_b": "Fail", "verdict_b_reason": "shift"},
+        {"zone": "정량", "verdict_final": "차이", "verdict_b": "Fail", "verdict_b_reason": "shift / sigma"},
+        {"zone": "검출한계 이하", "verdict_final": "미결", "verdict_b": "Fail", "verdict_b_reason": "LoQ"},
+        {"zone": "검출~정량", "verdict_final": "차이", "verdict_b": "Fail", "verdict_b_reason": "LoQ"},
+        {"zone": "검출~정량", "verdict_final": "동등", "verdict_b": "Pass", "verdict_b_reason": ""},
+        {"zone": "검출한계 이하", "verdict_final": "판정 제외", "verdict_b": "판정 불가",
+         "verdict_b_reason": "LoQ 판정 불가"},
+    ])
+    summary = report_v2.summarize(table)
+    reasons = summary["legacy_fail_reasons"]
+    assert set(reasons) == {"shift", "sigma", "shift / sigma", "LoQ"}
+    assert reasons == {"shift": 1, "sigma": 0, "shift / sigma": 1, "LoQ": 2}
+    assert summary["legacy_counts"] == {"Pass": 1, "Fail": 4, "판정 불가": 1}
+    assert summary["loq_headline"] == [] and summary["loq_headline_b"] == []
+
+
+def _mode_b_texts(page: str) -> list[str]:
+    blocks = re.findall(r'<(div|section|li|p|span)\b[^>]*class="mode-b"[^>]*>(.*?)</\1>', page, re.S)
+    return [html.unescape(re.sub(r"<[^>]+>", " ", body)) for _, body in blocks]
+
+
+def test_summary_html_mode_b_has_no_a_words_and_mode_a_keeps_loq_headline():
+    table = pd.DataFrame([
+        {"zone": "검출한계 이하", "verdict_final": "동등", "judged_by": "TOST",
+         "verdict_b": "Pass", "verdict_b_reason": ""},
+        {"zone": "검출~정량", "verdict_final": "미결", "judged_by": "delta",
+         "verdict_b": "Fail", "verdict_b_reason": "LoQ"},
+        {"zone": "검출~정량", "verdict_final": "차이", "judged_by": "delta",
+         "verdict_b": "Fail", "verdict_b_reason": "LoQ"},
+        {"zone": "정량", "verdict_final": "차이", "judged_by": "TOST",
+         "verdict_b": "Fail", "verdict_b_reason": "sigma"},
+    ])
+    book = synthetic_book()
+    summary = report_v2.summarize(table)
+    summary["loq_headline"] = book.headline_lines()
+    summary["loq_headline_b"] = book.headline_lines_b()
+    page = report_v2._summary_html(summary)
+
+    texts = _mode_b_texts(page)
+    assert len(texts) >= 4, texts
+    joined = " ".join(texts)
+    for text in texts:
+        for word in B_BANNED:
+            assert word not in text, (word, text)
+    assert "LoQ Fail" in joined
+    assert "LoQ 항목: Pass" in joined
+    assert "Fail 사유: shift 0 · sigma 1 · shift / sigma 0 · LoQ Fail 2" in joined
+    for line in book.headline_lines_b():
+        assert line in joined, line
+
+    section_a = re.search(r'<section class="mode-a"><h2>LoQ 점검</h2>(.*?)</section>', page, re.S)
+    assert section_a, "방식 A LoQ 점검 섹션이 없습니다"
+    for line in book.headline_lines():
+        assert f"<li>{html.escape(line)}</li>" in section_a.group(1), line
+
+    outside_b = re.sub(r'<(div|section|li|p|span)\b[^>]*class="mode-b"[^>]*>.*?</\1>', "", page, flags=re.S)
+    assert '<input type="radio" name="verdict-mode" value="A" checked> 방식 A (현재: TOST·LoQ)</label>' in outside_b
+
+
+def test_summary_json_keeps_loq_headline_a_and_adds_b(built):
+    summary = json.loads((built["out"] / "report" / "summary.json").read_text(encoding="utf-8"))
+    assert "loq_headline" in summary and "loq_headline_b" in summary
+    book = loq_check.load(built["out"])
+    assert summary["loq_headline"] == book.headline_lines()
+    assert summary["loq_headline_b"] == book.headline_lines_b()
+    assert summary["loq_headline"], "LoQ 점검 요약이 비었습니다"
+    assert "동등 " in summary["loq_headline"][0]
+    # 시험 줄 (check_line) 은 방식 A·B 가 같이 쓰며 판정 길 이름이 들어갈 수 있어 따로 본다.
+    shared = book.check_line()
+    for line in summary["loq_headline_b"]:
+        if line == shared:
+            continue
+        for word in B_BANNED:
+            assert word not in line, (word, line)
+
+    text = (built["out"] / "report" / "index.html").read_text(encoding="utf-8")
+    section_a = re.search(r'<section class="mode-a"><h2>LoQ 점검</h2>(.*?)</section>', text, re.S)
+    assert section_a, "방식 A LoQ 점검 섹션이 없습니다"
+    for line in summary["loq_headline"]:
+        assert f"<li>{html.escape(line)}</li>" in section_a.group(1), line
