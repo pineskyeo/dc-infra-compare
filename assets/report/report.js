@@ -145,6 +145,77 @@
         return out;
     }
 
+    // Computes a verdict-mode column transition without touching the DOM or the input arrays.
+    function switchModeColumns(state, modes, next, baseDefaults) {
+        var mode = state.mode;
+        var onSet = state.onSet.slice();
+        var defaultCols;
+        var modeAddedCols = state.modeAddedCols.slice();
+        var modeSwapped = state.modeSwapped;
+        var modeHiddenCols = state.modeHiddenCols.slice();
+        var prevCol = modes[mode].column;
+        var nextCol = modes[next].column;
+        var nextDefaults = modes[next].default_cols;
+        var swapBackCol = null;
+        if (mode === "B") {
+            if (modeSwapped && onSet.indexOf(prevCol) >= 0 && onSet.indexOf(nextCol) < 0) {
+                swapBackCol = prevCol;
+            }
+            var kept = [];
+            for (var k = 0; k < onSet.length; k += 1) {
+                if (modeAddedCols.indexOf(onSet[k]) < 0 || onSet[k] === swapBackCol) {
+                    kept.push(onSet[k]);
+                }
+            }
+            onSet = kept;
+            modeAddedCols = [];
+            modeSwapped = false;
+        }
+        defaultCols = Array.isArray(nextDefaults) ? nextDefaults.slice() : modeDefaultCols(baseDefaults, modes.A.column, nextCol);
+        if (onSet.indexOf(prevCol) >= 0 && onSet.indexOf(nextCol) < 0) {
+            var swapped = [];
+            for (var s = 0; s < onSet.length; s += 1) {
+                swapped.push(onSet[s] === prevCol ? nextCol : onSet[s]);
+            }
+            onSet = swapped;
+            if (next === "B") {
+                modeSwapped = true;
+                modeAddedCols.push(nextCol);
+            }
+        }
+        if (mode === "B" && next === "A") {
+            for (var r = 0; r < modeHiddenCols.length; r += 1) {
+                if (onSet.indexOf(modeHiddenCols[r]) < 0) {
+                    onSet.push(modeHiddenCols[r]);
+                }
+            }
+            modeHiddenCols = [];
+        }
+        if (next === "B" && Array.isArray(nextDefaults)) {
+            for (var d = 0; d < nextDefaults.length; d += 1) {
+                if (onSet.indexOf(nextDefaults[d]) < 0) {
+                    onSet.push(nextDefaults[d]);
+                    modeAddedCols.push(nextDefaults[d]);
+                }
+            }
+        }
+        var hideCols = modes[next].hide_cols;
+        if (Array.isArray(hideCols)) {
+            var visible = [];
+            for (var h = 0; h < onSet.length; h += 1) {
+                if (hideCols.indexOf(onSet[h]) < 0 ||
+                        (Array.isArray(nextDefaults) && nextDefaults.indexOf(onSet[h]) >= 0)) {
+                    visible.push(onSet[h]);
+                } else if (next === "B" && modeHiddenCols.indexOf(onSet[h]) < 0) {
+                    modeHiddenCols.push(onSet[h]);
+                }
+            }
+            onSet = visible;
+        }
+        return {mode: next, onSet: onSet, defaultCols: defaultCols, modeAddedCols: modeAddedCols,
+                modeSwapped: modeSwapped, modeHiddenCols: modeHiddenCols};
+    }
+
     // Number of rows whose String(row[index]) equals each entry of values, in the same order.
     function verdictCounts(rows, index, values) {
         var counts = [];
@@ -209,6 +280,7 @@
         var mode = "A";
         var modeAddedCols = [];
         var modeSwapped = false;
+        var modeHiddenCols = [];
         if (modes && Array.isArray(modes[mode].default_cols)) {
             defaultCols = modes[mode].default_cols;
         }
@@ -460,58 +532,17 @@
         }
 
         function switchMode(next) {
-            var prevCol = modes[mode].column;
-            var nextCol = modes[next].column;
-            var nextDefaults = modes[next].default_cols;
-            var swapBackCol = null;
-            if (mode === "B") {
-                if (modeSwapped && onSet.indexOf(prevCol) >= 0 && onSet.indexOf(nextCol) < 0) {
-                    swapBackCol = prevCol;
-                }
-                var kept = [];
-                for (var k = 0; k < onSet.length; k += 1) {
-                    if (modeAddedCols.indexOf(onSet[k]) < 0 || onSet[k] === swapBackCol) {
-                        kept.push(onSet[k]);
-                    }
-                }
-                onSet = kept;
-                modeAddedCols = [];
-                modeSwapped = false;
-            }
-            mode = next;
-            defaultCols = Array.isArray(nextDefaults) ? nextDefaults : modeDefaultCols(baseDefaults, modes.A.column, nextCol);
-            if (onSet.indexOf(prevCol) >= 0 && onSet.indexOf(nextCol) < 0) {
-                var swapped = [];
-                for (var s = 0; s < onSet.length; s += 1) {
-                    swapped.push(onSet[s] === prevCol ? nextCol : onSet[s]);
-                }
-                onSet = swapped;
-                if (next === "B") {
-                    modeSwapped = true;
-                    modeAddedCols.push(nextCol);
-                }
-            }
-            if (next === "B" && Array.isArray(nextDefaults)) {
-                for (var d = 0; d < nextDefaults.length; d += 1) {
-                    if (onSet.indexOf(nextDefaults[d]) < 0) {
-                        onSet.push(nextDefaults[d]);
-                        modeAddedCols.push(nextDefaults[d]);
-                    }
-                }
-            }
-            var hideCols = modes[next].hide_cols;
-            if (Array.isArray(hideCols)) {
-                var visible = [];
-                for (var h = 0; h < onSet.length; h += 1) {
-                    if (hideCols.indexOf(onSet[h]) < 0 ||
-                            (Array.isArray(nextDefaults) && nextDefaults.indexOf(onSet[h]) >= 0)) {
-                        visible.push(onSet[h]);
-                    }
-                }
-                onSet = visible;
-            }
+            var nextState = switchModeColumns(
+                {mode: mode, onSet: onSet, modeAddedCols: modeAddedCols,
+                 modeSwapped: modeSwapped, modeHiddenCols: modeHiddenCols}, modes, next, baseDefaults);
+            mode = nextState.mode;
+            onSet = nextState.onSet;
+            defaultCols = nextState.defaultCols;
+            modeAddedCols = nextState.modeAddedCols;
+            modeSwapped = nextState.modeSwapped;
+            modeHiddenCols = nextState.modeHiddenCols;
             syncColumnBoxes();
-            verdictIndex = columnIndex(cols, nextCol);
+            verdictIndex = columnIndex(cols, modes[next].column);
             verdicts = null;
             rebuildVerdictBoxes(modes[next].values);
             columnsChanged();
@@ -1609,7 +1640,8 @@
                           ciOption: ciOption, boxOption: boxOption, scatterOption: scatterOption,
                           headTransform: headTransform,
                           rowPasses: rowPasses, visibleColumnOrder: visibleColumnOrder,
-                          modeDefaultCols: modeDefaultCols, verdictCounts: verdictCounts};
+                          modeDefaultCols: modeDefaultCols, switchModeColumns: switchModeColumns,
+                          verdictCounts: verdictCounts};
     }
     if (typeof document === "undefined") {
         return;

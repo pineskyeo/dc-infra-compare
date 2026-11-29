@@ -582,6 +582,38 @@ console.log(JSON.stringify({{
     assert values["noIndex"] == [0, 0]
 
 
+@pytest.mark.skipif(shutil.which("node") is None, reason="node 가 없습니다")
+def test_report_js_switch_mode_columns_restores_hidden_columns():
+    module_path = json.dumps(str(ROOT / "assets" / "report" / "report.js"))
+    script = f"""
+const h = require({module_path});
+const aDefaults = ['data_type', 'verdict_final', 'judged_by', 'center'];
+const modes = {{
+  A: {{column: 'verdict_final', default_cols: aDefaults, hide_cols: ['verdict_b', 'judged_by_b']}},
+  B: {{column: 'verdict_b', default_cols: ['data_type', 'verdict_b', 'judged_by_b', 'center'],
+       hide_cols: ['verdict_final', 'judged_by']}}
+}};
+const start = {{mode: 'A', onSet: aDefaults.slice(), modeAddedCols: [], modeSwapped: false, modeHiddenCols: []}};
+const before = JSON.stringify({{start: start, modes: modes, baseDefaults: aDefaults}});
+const b = h.switchModeColumns(start, modes, 'B', aDefaults);
+const a2 = h.switchModeColumns(b, modes, 'A', aDefaults);
+const b2 = h.switchModeColumns(a2, modes, 'B', aDefaults);
+const a3 = h.switchModeColumns(b2, modes, 'A', aDefaults);
+console.log(JSON.stringify({{
+  afterAB: b.onSet,
+  afterABA: a2.onSet,
+  afterABABA: a3.onSet,
+  inputsUnchanged: JSON.stringify({{start: start, modes: modes, baseDefaults: aDefaults}}) === before
+}}));
+"""
+    result = subprocess.run(["node", "-e", script], check=True, capture_output=True, text=True)
+    values = json.loads(result.stdout)
+    assert set(values["afterAB"]) == {"data_type", "verdict_b", "judged_by_b", "center"}
+    assert set(values["afterABA"]) == {"data_type", "verdict_final", "judged_by", "center"}
+    assert set(values["afterABABA"]) == {"data_type", "verdict_final", "judged_by", "center"}
+    assert values["inputsUnchanged"] is True
+
+
 def test_anon_has_no_real_item_or_blank_name_in_text_outputs(built):
     folder = built["out"] / "report_anon"
     names = set(built["items"]["ITEM"].dropna()) | set(built["items"]["blank_item"].dropna())
