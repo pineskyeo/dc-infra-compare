@@ -15,7 +15,7 @@ import pytest
 
 import loq_check
 import report
-from por_doe_compare import add_final_verdict, judge_item, loq_verdict, tost
+from por_doe_compare import K_LOD, K_LOQ, add_final_verdict, judge, judge_item, loq_verdict, s_noise, tost
 
 ROOT = Path(__file__).resolve().parents[1]
 POR = ["POR1", "POR2", "POR3"]
@@ -456,3 +456,67 @@ def test_no_loq_items_still_writes_empty_outputs(tmp_path):
     assert book.summary.ledger.n_zone == 0 and book.check.n_items == 0
     assert "시험할 수 있는 LoQ 아래 ITEM 이 없다." in book.headline_lines()
     assert folder / "loq" / "report.html" in report.write_reports(folder)
+
+
+# 결정 (2026-11-30): LoQ·LoD 잡음 σ = √(sigma_die² + sigma_run²). 아래는 합성 데이터만 쓴다.
+
+def test_s_noise_adds_run_in_quadrature():
+    assert s_noise(3.0, 4.0) == pytest.approx(5.0)
+    assert s_noise(3.0, np.nan) == 3.0
+    assert s_noise(3.0, None) == 3.0
+    assert np.isnan(s_noise(np.nan, 4.0))
+
+
+def test_no_run_shift_keeps_loq_at_ten_sigma_die():
+    # die 쌍마다 잡음을 +e / −e 로 두어 회차별 중앙값이 같게: sigma_run 추정이 정확히 0
+    rng = np.random.default_rng(11)
+    half = rng.normal(50.0, 1.0, 30)
+    e = rng.normal(0.0, 0.1, (30, 3))
+    Y = np.vstack([half[:, None] + e, half[:, None] - e])
+    z = np.concatenate([half, half]) + rng.normal(0.0, 0.1, 60)
+    out, _ = judge(Y, z, 0.05)
+    assert out["sigma_run"] == 0
+    assert out["sigma_die"] > 0
+    assert out["limit_source"] == "POR 반복+회차"
+    assert out["LoQ"] == pytest.approx(K_LOQ * out["sigma_die"])
+    assert out["LoD"] == pytest.approx(K_LOD * out["sigma_die"])
+
+
+def run_shift_item(seed: int = 7, n: int = 60, level: float = 50.0, offsets=(0.0, 8.0, -8.0), noise: float = 0.1):
+    """모든 die 가 회차마다 같이 움직이는 ITEM (회차 이동 offsets, die 잡음 noise). DOE 는 POR 수준 그대로."""
+    rng = np.random.default_rng(seed)
+    base = rng.normal(level, 1.0, n)
+    Y = base[:, None] + np.asarray(offsets)[None, :] + rng.normal(0.0, noise, (n, len(offsets)))
+    z = base + rng.normal(0.0, noise, n)
+    return Y, z
+
+
+def test_run_shift_enters_loq_and_lod():
+    out, _ = judge(*run_shift_item(), 0.05)
+    assert out["sigma_run"] > 10 * out["sigma_die"] > 0
+    sigma = np.hypot(out["sigma_die"], out["sigma_run"])
+    assert out["limit_source"] == "POR 반복+회차"
+    assert out["LoQ"] == pytest.approx(K_LOQ * sigma)
+    assert out["LoD"] == pytest.approx(K_LOD * sigma)
+
+
+def test_coarse_data_resolution_sets_the_floor():
+    step = 1.0
+    rng = np.random.default_rng(5)
+    base = rng.normal(50.0, 3.0, 60)
+    Y = np.round((base[:, None] + rng.normal(0.0, 0.01, (60, 3))) / step) * step
+    z = np.round((base + rng.normal(0.0, 0.01, 60)) / step) * step
+    out, _ = judge(Y, z, 0.5)
+    assert s_noise(out["sigma_die"], out["sigma_run"]) < step / np.sqrt(12)
+    assert out["limit_source"] == "데이터 분해능"
+    assert out["LoQ"] == pytest.approx(K_LOQ * step / np.sqrt(12))
+
+
+def test_run_shift_moves_item_from_quant_to_loq_zone():
+    out, _ = judge(*run_shift_item(), 0.05)
+    level = abs(out["por_median"])
+    assert K_LOQ * out["sigma_die"] < level        # 옛 규칙(σ_die 만)이면 정량
+    assert level < out["LoQ"]
+    assert out["zone"] != "정량"
+    assert out["zone"] in ("검출한계 이하", "검출~정량")
+    assert out["verdict"] in ("동등", "미결", "차이")

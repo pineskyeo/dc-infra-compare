@@ -37,7 +37,7 @@ from por_doe_compare import (CLASS_COLS, EXCLUSION_CAUSES, K_LOQ, LEVEL_NEAR, MI
                              R_LINEAR, R_LOG, R_LOQ, NOISE_SPREAD_MIN,
                              NP_UNKNOWN, OUTLIER_K, SCALE_LINEAR, SCALE_LOG, SHAPE_EXCLUDE_ABS, ST_BIMODAL,
                              ST_RUN_JITTER, ST_UNSTABLE, V_EXCLUDED, ExclusionFacts, ci_median, limit_sigma, near_loq,
-                             por_sides, robust_sigma, tost, zero_sides)
+                             por_sides, robust_sigma, s_noise, tost, zero_sides)
 
 LIMIT_SHARE_MIN = 0.05       # 한계에 걸림: POR 값 중 최댓값(또는 최솟값)에 붙은 값이 이 비율 이상
 LIMIT_POR_HALF = 0.5         # McNemar 에서 POR die 가 한계에 있다고 보는 회차 비율
@@ -204,9 +204,10 @@ def _por_causes(Y: np.ndarray, res: Mapping, loq: float) -> tuple[str, ...]:
 
 
 def por_loq(Y: np.ndarray, res: Mapping) -> float:
-    """판정의 LoQ 와 같은 식을 POR 값만으로: K_LOQ × max(sigma_die, POR 값 분해능 / √12, 장비 분해능 / √12),
-    blank LoQ 가 더 크면 그 값."""
-    loq = K_LOQ * limit_sigma(res["sigma_die"], np.unique(Y), res.get("spec_resolution", 0.0))[0]
+    """판정의 LoQ 와 같은 식을 POR 값만으로: K_LOQ × max(√(sigma_die² + sigma_run²), POR 값 분해능 / √12,
+    장비 분해능 / √12), blank LoQ 가 더 크면 그 값."""
+    s = s_noise(res["sigma_die"], res.get("sigma_run", 0.0))
+    loq = K_LOQ * limit_sigma(s, np.unique(Y), res.get("spec_resolution", 0.0))[0]
     blank = float(res.get("blank_LoQ_item", np.nan))
     return blank if blank > loq else loq
 

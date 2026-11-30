@@ -24,5 +24,5 @@ accuracy_margin,장비 정확도 폭,accuracy 판정일 때만: 장비 사양 �
 abs_delta,절대 허용폭,abs 판정일 때만: 고정 허용폭 (items.csv abs_delta). 다른 판정은 빈 칸,items.csv abs_delta 그대로,이 판정은 delta 대신 이 폭으로 했다
 n_outlier_die,튀는 die 수,판정이 튀는 die 로 본 수 (원데이터에서 다시 셈),"|d − median(d)| > 5 × robust σ(d), d 는 선형 차이",items.csv n_outlier_die 와 같아야 한다. 참고용이라 판정에 직접 쓰지 않는다 (중앙값·순번 신뢰구간이라 ci_rank_k 개보다 적으면 거의 영향 없음)
 outlier_dies,튀는 die 좌표,튀는 die 좌표를 '; ' 로 이은 것,,item_view.png ①②③ 에 검은 테두리로 표시
-LoQ,정량 한계,items.csv LoQ (POR 반복·분해능·blank 중 큰 것으로 정함),10 × σ_lim (blank 가 크면 blank LoQ),|POR| 가 이보다 작으면 '<LoQ' 보고로 판정
+LoQ,정량 한계,items.csv LoQ (POR 반복+회차·분해능·blank 중 큰 것으로 정함),"10 × σ_lim, σ_lim = max(√(`sigma_die`² + `sigma_run`²), 데이터 분해능 / √12, 장비 분해능 / √12) (blank 가 크면 blank LoQ)",|POR| 가 이보다 작으면 '<LoQ' 보고로 판정
 por_over_loq,|POR| / LoQ,POR 중앙값이 정량 한계의 몇 배인지,|por_median| / LoQ,"1 아래면 LoQ 아래 zone, 1~2 근처면 LoQ 근처"

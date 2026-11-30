@@ -38,7 +38,7 @@ from fail_evidence import add_raw_args, load_wide_items, read_plain  # noqa: E40
 from plot_verdicts import configure_font  # noqa: E402
 from por_doe_compare import (  # noqa: E402
     AUTO_SCALES, MIN_DIE, SCALE_LOG, ST_LOG_CANDIDATE, ST_NEAR_LOQ, V_EXCLUDED, _status_parts, ci_median, dc_jobs,
-    pool_map, tost,
+    pool_map, s_noise, tost,
 )
 
 DPI = 110
@@ -52,7 +52,7 @@ REVIEW_DIR = "review"
 ITEMS_DIR = "items"
 MAX_FIGURES = 100       # 재확인 하나에서 ITEM 그림을 그릴 확인 필요 ITEM 수 (근거가 센 순서). 0 이면 전부
 NUMERIC_COLS = ("n_die", "center", "ci_low", "ci_high", "delta", "por_median", "LoQ", "LoD", "sigma_die",
-                "center_log", "ci_low_log", "ci_high_log", "delta_log", "decades", "log_fit")
+                "sigma_run", "center_log", "ci_low_log", "ci_high_log", "delta_log", "decades", "log_fit")
 
 
 # ---------------------------------------------------------------- 지표 (lab/review_metrics.py 그대로)
@@ -126,10 +126,10 @@ def _log_ok(Y: np.ndarray, z: np.ndarray) -> bool:
 
 def loq_review_item(Y: np.ndarray, z: np.ndarray, res: Mapping) -> dict:
     Y, z = np.asarray(Y, float), np.asarray(z, float)
-    loq, s_die = float(res["LoQ"]), float(res["sigma_die"])
+    loq, s = float(res["LoQ"]), s_noise(res["sigma_die"], res.get("sigma_run"))
     return {**sign_test(z - Y.mean(axis=1)), **ratio_ci(Y, z), **detection(Y, z, loq), **tail_test(Y, z),
             "verdict_tost": tost(res["center"], res["ci_low"], res["ci_high"], res["delta"])[0],
-            "loq_source_ratio": loq / (10 * s_die) if s_die > 0 else np.inf}
+            "loq_source_ratio": loq / (10 * s) if s > 0 else np.inf}
 
 
 def log_row_terms(res: Mapping) -> dict:

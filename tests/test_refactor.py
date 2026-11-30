@@ -1,5 +1,6 @@
 """리팩터 전후 동일성과 공용 helper의 회귀 테스트."""
 import csv
+import math
 import os
 import subprocess
 import sys
@@ -8,7 +9,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from por_doe_compare import CLASS_COLS, LOG_COLS, LOG_RUN_COLS, LOQ_REF_COLS, SHAPE_REF_COLS, ci_median, ci_rank
+from por_doe_compare import (CLASS_COLS, K_LOD, K_LOQ, LOG_COLS, LOG_RUN_COLS, LOQ_REF_COLS, SHAPE_REF_COLS, ci_median,
+                             ci_rank)
 
 ROOT = Path(__file__).resolve().parents[1]
 GENERATOR = ROOT / "examples" / "make_por3_data.py"
@@ -85,6 +87,9 @@ def test_items_csv_matches_frozen_legacy_by_column_name(por3_data: Path, tmp_pat
     for r in legacy_rows:
         for c in REMOVED_COLS:
             r.pop(c)
+        # 결정 (2026-11-30): LoQ·LoD σ = √(σ_die² + σ_run²). 출처 이름 "POR 반복" 은 "POR 반복+회차"
+        if r["limit_source"] == "POR 반복":
+            r["limit_source"] = "POR 반복+회차"
 
     # 행은 ORDER 로 정렬이 바뀔 수 있어 ITEM 기준으로 맞춰 비교한다.
     accuracy_changed = ("verdict", "reason", "delta", "delta_source", "verdict_with_accuracy")
@@ -108,16 +113,37 @@ def test_items_csv_matches_frozen_legacy_by_column_name(por3_data: Path, tmp_pat
 
     # 결정 (2026-11-24): LoQ 아래 판정은 DOE 중심 한 점이 아니라 DOE 구간으로 본다 (loq_verdict). 판정과 사유가 바뀔 수 있다
     loq_changed = ("verdict", "reason")
+    # 결정 (2026-11-30): LoQ·LoD σ = √(σ_die² + σ_run²) (레거시는 σ_die 만). σ_run > 0 인 ITEM 만 LoQ·LoD·출처가 바뀌고,
+    # LoQ 가 커져 zone 이 바뀌면 zone 뒤 열(판정·사유·doe_center·range_doe·delta_source·참고 판정)도 바뀐다.
+    # LoQ 에서 나오는 LOQ_REF_COLS·cls_level·status 는 레거시에 없어 위에서 이미 뺐다.
+    noise_changed = ("LoQ", "LoD", "limit_source")
+    zone_changed = ("zone", "verdict", "reason", "doe_center", "range_doe", "delta_source", "verdict_with_accuracy")
+
+    def num(s: str) -> float:
+        return float(s) if s else math.nan
+
     for item, new in new_by_item.items():
         legacy = legacy_by_item[item]
+        s_die, s_run = num(legacy["sigma_die"]), num(legacy["sigma_run"])
+        loq_new, loq_old = num(new["LoQ"]), num(legacy["LoQ"])
+        skip: tuple[str, ...] = ()
+        if s_run > 0:
+            assert loq_new >= loq_old * (1 - 1e-9), item
+            # 하한(분해능·blank)은 그대로라 새 LoQ = max(10·√(σ_die² + σ_run²), 레거시 LoQ)
+            assert loq_new == pytest.approx(max(K_LOQ * math.hypot(s_die, s_run), loq_old), rel=1e-9), item
+            if new["limit_source"] != "blank":
+                assert num(new["LoD"]) == pytest.approx(K_LOD / K_LOQ * loq_new, rel=1e-9), item
+            skip = noise_changed + (zone_changed if new["zone"] != legacy["zone"] else ())
+        else:
+            assert loq_new == pytest.approx(loq_old, rel=1e-9, nan_ok=True), item
         if new["zone"] in ("검출한계 이하", "검출~정량"):
-            assert without(new, (*loq_changed, "verdict_with_accuracy")) == \
-                without(legacy, (*loq_changed, "verdict_with_accuracy")), item
+            assert without(new, (*loq_changed, "verdict_with_accuracy", *skip)) == \
+                without(legacy, (*loq_changed, "verdict_with_accuracy", *skip)), item
             assert new["reason"].startswith(("<LoQ 보고 일치", "DOE 구간")), item
         elif item in widened:
-            assert without(new, accuracy_changed) == without(legacy, accuracy_changed), item
+            assert without(new, (*accuracy_changed, *skip)) == without(legacy, (*accuracy_changed, *skip)), item
         else:
-            acc = {"verdict_with_accuracy"}
+            acc = {"verdict_with_accuracy", *skip}
             assert without(new, acc) == without(legacy, acc), item
             # 정확도 폭이 Δ보다 작던 ITEM의 참고 판정은 옛 verdict_no_accuracy 와 같고, 폭이 없으면 빈 칸
             want = legacy["verdict_with_accuracy"] if new["accuracy_margin"] else ""

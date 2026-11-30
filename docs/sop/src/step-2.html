@@ -2,8 +2,8 @@
 <div data-scene="noise-split"></div>
 <ul class="points">
 <li>die마다 자기 평균을 빼면 측정 흔들림만 남는다.</li>
-<li>회차 이동(σ_run): 한 회차의 die가 다 같이 밀리는 크기. ⑤ 허용폭에 들어간다.</li>
-<li>반복 흔들림(σ_die): die 하나를 다시 잴 때 흔들리는 크기. ③ LoQ에 쓴다.</li>
+<li>회차 이동(σ_run): 한 회차의 die가 다 같이 밀리는 크기. ⑤ 허용폭과 ③ LoQ에 들어간다.</li>
+<li>반복 흔들림(σ_die): die 하나를 다시 잴 때 흔들리는 크기. σ_run과 합쳐 ③ LoQ에 쓴다.</li>
 <li>튀는 die에 끌려가지 않게 평균 대신 중앙값을 쓴다.</li>
 </ul>
 <div id="ex-data"><div data-tracker="2"></div></div>
@@ -24,7 +24,7 @@ r<sub>j</sub> = median<sub>i</sub>(x<sub>ij</sub> − x̄<sub>i</sub>)          
 <tr><td>√2</td><td>두 번 잰 값의 차이는 1회 흔들림의 √2 배</td><td></td></tr>
 <tr><td>(π/2)σ²/n</td><td>die n개 중앙값이 반복 흔들림만으로 흔들리는 분산<sup data-ref="3"></sup></td><td></td></tr>
 </tbody></table></div>
-<p id="C2-2">쓰는 곳: σ<sub>die</sub> 는 ③ 의 LoQ 후보, σ<sub>run</sub> 은 ⑤ 의 회차 몫 t<sub>0.95, J−1</sub>·√(1 + 1/J)·σ<sub>run</sub>. √ 안이 0 보다 작으면 (회차 사이 차이가 반복 흔들림 몫보다 작으면) σ<sub>run</sub> = 0 이다.</p>
+<p id="C2-2">쓰는 곳: √(σ<sub>die</sub>² + σ<sub>run</sub>²) 는 ③ 의 LoQ 후보, σ<sub>run</sub> 은 ⑤ 의 회차 몫 t<sub>0.95, J−1</sub>·√(1 + 1/J)·σ<sub>run</sub>. σ<sub>run</sub> 은 Δ 의 회차 몫과 LoQ 의 σ 에 함께 쓴다. √ 안이 0 보다 작으면 (회차 사이 차이가 반복 흔들림 몫보다 작으면) σ<sub>run</sub> = 0 이다.</p>
 
 <h2 id="robust">왜 중앙값과 MAD 인가</h2>
 <ul>

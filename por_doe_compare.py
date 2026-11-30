@@ -7,7 +7,8 @@
    sigma_run : 회차마다 전체가 같이 움직이는 크기 (컨택 상태, 온도 등). 회차별 중앙값으로
 
 2. LoQ (Currie / IUPAC): LoD = 3.29 σ, LoQ = 10 σ. σ = 아래 중 가장 큰 것
-   sigma_die / 데이터 분해능 / √12 (GUM F.2.2.1) / 장비 분해능 / √12 (--level) / blank (--blank, CALCVAL 있는 ITEM)
+   √(sigma_die² + sigma_run²) (POR 반복+회차) / 데이터 분해능 / √12 (GUM F.2.2.1) / 장비 분해능 / √12 (--level)
+   / blank (--blank, CALCVAL 있는 ITEM)
 
 3. 판정. die별 d = DOE − POR 회차 평균, shift = d의 중앙값, 90% 신뢰구간 = 부호검정 (Hollander & Wolfe)
    허용폭 Δ = r × |POR 중앙값| + t(0.95, J−1) × √(1 + 1/J) × sigma_run
@@ -739,10 +740,17 @@ def _verdict_with_accuracy(center: float, lo: float, hi: float, delta: float, ma
     return tost(center, lo, hi, d)[0] if d > 0 else V_EXCLUDED
 
 
-def limit_sigma(s_die: float, vals: np.ndarray, spec_resolution: float) -> tuple[float, str]:
-    """LoD·LoQ 의 σ 와 출처: POR 반복 sigma_die, 데이터 분해능 / √12, 장비 분해능 / √12 중 가장 큰 것.
+def s_noise(s_die: float, s_run) -> float:
+    """LoD·LoQ 의 POR 잡음 σ = √(sigma_die² + sigma_run²). sigma_run 이 NaN·None 이면 0 으로, sigma_die 가 NaN 이면 NaN."""
+    run = 0.0 if s_run is None or pd.isna(s_run) else float(s_run)
+    return float(np.hypot(float(s_die), run))
+
+
+def limit_sigma(s_noise: float, vals: np.ndarray, spec_resolution: float) -> tuple[float, str]:
+    """LoD·LoQ 의 σ 와 출처: σ = max(√(sigma_die² + sigma_run²), 데이터 분해능 / √12, 장비 분해능 / √12).
+    s_noise 는 s_noise(sigma_die, sigma_run). blank 는 judge 가 그 뒤에 따로 올린다.
     vals 는 정렬된 고유값 (데이터 분해능 = 이웃 차의 최솟값, 값이 하나면 0)."""
-    return max([(s_die, "POR 반복"),
+    return max([(s_noise, "POR 반복+회차"),
                 (float(np.diff(vals).min()) / np.sqrt(12) if len(vals) > 1 else 0.0, "데이터 분해능"),
                 (spec_resolution / np.sqrt(12), "장비 분해능")], key=lambda t: t[0])
 
@@ -756,7 +764,7 @@ def judge(Y: np.ndarray, z: np.ndarray, r: float, blank_lim=None,
     s_die, s_run = robust_noise(Y)
     vals = np.unique(np.concatenate([Y.ravel(), z]))
     sp = spec_terms(info, level, abs(float(np.median(z))))
-    s_lim, src = limit_sigma(s_die, vals, sp.get("spec_resolution", 0.0))
+    s_lim, src = limit_sigma(s_noise(s_die, s_run), vals, sp.get("spec_resolution", 0.0))
     lod, loq = K_LOD * s_lim, K_LOQ * s_lim
     bl = {}
     if blank_lim:

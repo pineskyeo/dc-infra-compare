@@ -296,7 +296,7 @@
     if (ri < 0) throw new Error(`모르는 판정 길 ${st.route}`);
     const keys = ROUTES[ri][2](cls);
     const sigma = st.LoQ / 10;
-    const cands = [['POR 반복', 'σ_die (②)', t.step2.sigma_die], ['데이터 분해능', '값 간격 ÷ √12', (t.step5.resolution_step || 0) / Math.sqrt(12)]];
+    const cands = [['POR 반복+회차', '√(σ_die²+σ_run²) (②)', Math.hypot(t.step2.sigma_die, t.step2.sigma_run || 0)], ['데이터 분해능', '값 간격 ÷ √12', (t.step5.resolution_step || 0) / Math.sqrt(12)]];
     if (!cands.some(c => c[0] === st.limit_source)) cands.push([st.limit_source, st.limit_source, sigma]);
     same(Math.max(...cands.map(c => c[2])), sigma, 'LoQ / 10');
     const xs = scale(0, sigma * 1.05, X0, 470);

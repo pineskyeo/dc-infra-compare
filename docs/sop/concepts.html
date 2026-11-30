@@ -45,7 +45,7 @@
 <h2 id="chain">식 한눈에</h2>
 <div class="tw"><table><thead><tr><th>개념</th><th>핵심 식</th><th>items.csv 열</th></tr></thead><tbody>
 <tr><td><a href="c-sigma-split.html">σ<sub>die</sub>와 σ<sub>run</sub></a></td><td>σ<sub>die</sub> = 1.4826·MAD(이웃 회차 차이)/√2, σ<sub>run</sub> = √max(0, Var(r<sub>j</sub>) − (π/2)σ<sub>die</sub>²/n)</td><td><code>sigma_die</code>, <code>sigma_run</code></td></tr>
-<tr><td><a href="c-loq.html">LoQ와 10배</a></td><td>LoQ = 10·max(σ<sub>die</sub>, 분해능/√12, …)</td><td><code>LoQ</code>, <code>limit_source</code></td></tr>
+<tr><td><a href="c-loq.html">LoQ와 10배</a></td><td>LoQ = 10·max(√(σ<sub>die</sub>² + σ<sub>run</sub>²), 분해능/√12, …)</td><td><code>LoQ</code>, <code>limit_source</code></td></tr>
 <tr><td><a href="c-routes.html">판정 길</a></td><td>POR 값만 본 분류 8축 → 판정 길 6개 중 처음 맞는 것</td><td><code>cls_*</code>, <code>route</code></td></tr>
 <tr><td><a href="c-median-ci.html">중앙값 90% 구간</a></td><td>b = median(d), [d<sub>(k)</sub>, d<sub>(n−k+1)</sub>], P(B ≤ k−1) ≤ 5%</td><td><code>center</code>, <code>ci_low</code>, <code>ci_high</code></td></tr>
 <tr><td><a href="c-delta.html">허용폭 Δ</a></td><td>Δ = 0.05·|m| + t<sub>0.95,J−1</sub>·√(1+1/J)·σ<sub>run</sub></td><td><code>delta</code></td></tr>

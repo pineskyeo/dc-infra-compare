@@ -529,8 +529,8 @@
     "sigma_run": 0.503887
    },
    "step3": {
-    "LoD": 3.25594,
-    "LoQ": 9.89649,
+    "LoD": 3.65369,
+    "LoQ": 11.1054,
     "cls": {
      "level": "정량",
      "noise": "판별 불가",
@@ -541,8 +541,8 @@
      "sign": "양수만",
      "valid": "정상"
     },
-    "limit_source": "POR 반복",
-    "loq_ratio": 10.1046,
+    "limit_source": "POR 반복+회차",
+    "loq_ratio": 9.0046,
     "por_median": 100.0,
     "route": "선형 TOST",
     "zone": "정량"
@@ -1120,7 +1120,7 @@
      "sign": "양수만",
      "valid": "정상"
     },
-    "limit_source": "POR 반복",
+    "limit_source": "POR 반복+회차",
     "loq_ratio": 5.1513,
     "por_median": 9.96804e-07,
     "route": "log TOST",
@@ -1695,7 +1695,7 @@
      "sign": "양수만",
      "valid": "정상"
     },
-    "limit_source": "POR 반복",
+    "limit_source": "POR 반복+회차",
     "loq_ratio": 0.718455,
     "por_median": 7.92543e-12,
     "route": "LoQ 판정",
@@ -2257,8 +2257,8 @@
     "sigma_run": 0.000574401
    },
    "step3": {
-    "LoD": 0.00329335,
-    "LoQ": 0.0100102,
+    "LoD": 0.00379702,
+    "LoQ": 0.0115411,
     "cls": {
      "level": "정량",
      "noise": "판별 불가",
@@ -2269,8 +2269,8 @@
      "sign": "양수만",
      "valid": "정상"
     },
-    "limit_source": "POR 반복",
-    "loq_ratio": 45.0459,
+    "limit_source": "POR 반복+회차",
+    "loq_ratio": 39.0705,
     "por_median": 0.450917,
     "route": "선형 TOST",
     "zone": "정량"
@@ -2852,7 +2852,7 @@
      "sign": "양수만",
      "valid": "정상"
     },
-    "limit_source": "POR 반복",
+    "limit_source": "POR 반복+회차",
     "loq_ratio": 1.4944,
     "por_median": 3.13333e-05,
     "route": "절대 허용폭",
@@ -3427,7 +3427,7 @@
      "sign": "부호 섞임",
      "valid": "정상"
     },
-    "limit_source": "POR 반복",
+    "limit_source": "POR 반복+회차",
     "loq_ratio": 0.508343,
     "por_median": 5.37648e-12,
     "route": "절대 허용폭",
