@@ -2,17 +2,21 @@
 ITEM,ITEM 이름,측정 항목 이름. 원데이터에 적힌 그대로다.,원데이터 `ITEM` 그대로,POR 이나 DOE 한쪽에만 있어도 행을 만든다.
 n_raw_DOE,DOE 숫자 행 수,DOE 원데이터에서 숫자로 읽힌 모든 행 수. 무한대와 1E+90 도 센다.,가공 없음 (원 데이터 전체)의 숫자 `DATA` 개수,die 중복과 한쪽에만 있는 die 도 그대로 센다.
 n_nonnum_DOE,DOE 숫자 아닌 행 수,DOE 원데이터에서 DATA 를 숫자로 읽지 못한 행 수.,숫자로 변환할 수 없는 `DATA` 개수,n_raw_DOE 에는 넣지 않는다.
-median_raw_DOE,DOE 원 중앙값,DOE 숫자 원데이터 전체의 중앙값.,median(`DATA`); 가공 없음 (원 데이터 전체),판정의 die 맞춘 중앙값과 다르다.
-sd_raw_DOE,DOE 원 표본 표준편차,DOE 숫자 원데이터 전체의 표본 표준편차.,std(`DATA`; ddof=1); σ = 표본 표준편차(n−1); 가공 없음 (원 데이터 전체),n_raw_DOE < 2 이면 빈 칸이다.
+n_flier_DOE,DOE 4.5σ flier 수,DOE 숫자 값 중 4.5σ flier 로 빼고 통계를 낸 값 수.,"DOE 숫자 값의 평균과 표본 표준편차(n−1)로 |x − 평균| ≥ 4.5σ 인 값 개수. 그룹별 1회만 뺀다. 값 3개 미만, 비유한 값, σ = 0 이면 빼지 않고 0","n_raw_DOE 는 빼기 전 개수다. median_raw_DOE, sd_raw_DOE 는 이 값을 뺀 뒤 낸다."
+median_raw_DOE,DOE 원 중앙값,DOE 숫자 원데이터에서 4.5σ flier 를 뺀 중앙값.,"median(`DATA`); 4.5σ flier 제거 후 (평균±4.5σ, 그룹별 1회)",판정의 die 맞춘 중앙값과 다르다.
+sd_raw_DOE,DOE 원 표본 표준편차,DOE 숫자 원데이터에서 4.5σ flier 를 뺀 표본 표준편차.,"std(`DATA`; ddof=1); σ = 표본 표준편차(n−1); 4.5σ flier 제거 후 (평균±4.5σ, 그룹별 1회)",n_raw_DOE < 2 이면 빈 칸이다.
 n_raw_POR{k},POR{k} 숫자 행 수,POR{k} 원데이터에서 숫자로 읽힌 모든 행 수. 무한대와 1E+90 도 센다.,가공 없음 (원 데이터 전체)의 숫자 `DATA` 개수,die 중복과 다른 회차에 없는 die 도 그대로 센다.
 n_nonnum_POR{k},POR{k} 숫자 아닌 행 수,POR{k} 원데이터에서 DATA 를 숫자로 읽지 못한 행 수.,숫자로 변환할 수 없는 `DATA` 개수,n_raw_POR{k} 에는 넣지 않는다.
-median_raw_POR{k},POR{k} 원 중앙값,POR{k} 숫자 원데이터 전체의 중앙값.,median(`DATA`); 가공 없음 (원 데이터 전체),판정의 die별 회차 평균과 다르다.
-sd_raw_POR{k},POR{k} 원 표본 표준편차,POR{k} 숫자 원데이터 전체의 표본 표준편차.,std(`DATA`; ddof=1); σ = 표본 표준편차(n−1); 가공 없음 (원 데이터 전체),n_raw_POR{k} < 2 이면 빈 칸이다.
-med_shift_POR{k},POR{k} 산포 단위 중앙값 이동,POR{k} 와 DOE 원 중앙값 차이를 POR{k} 원 표본 표준편차로 나눈 절댓값.,|median_POR{k} − median_DOE| / σ_POR{k}; σ = 표본 표준편차(n−1); 가공 없음 (원 데이터 전체),판정에 쓰지 않음(참고). stability 회차 점수와 다름. 계산 조건이 없으면 raw_note_POR{k} 를 본다.
-sigma_ratio_POR{k},DOE 대 POR{k} 산포 비,DOE 원 표본 표준편차를 POR{k} 원 표본 표준편차로 나눈 값.,σ_DOE / σ_POR{k}; σ = 표본 표준편차(n−1); 가공 없음 (원 데이터 전체),판정에 쓰지 않음(참고). stability 회차 점수와 다름. σ_DOE = 0 이면 0 이 정상 값이다.
-ms3_limit_POR{k},POR{k} median shift 3 기준 리밋,POR{k} 원 표본 표준편차의 3배. DOE 원 중앙값이 POR{k} 원 중앙값에서 이만큼 안에 있으면 기존 median shift 3 기준을 통과한다.,3 · σ_POR{k}; σ = 표본 표준편차(n−1); 가공 없음 (원 데이터 전체). |median_DOE − median_POR{k}| ≤ 3σ_POR{k} 이면 기존 median shift 3 기준 Pass(= med_shift ≤ 3),"판정에 쓰지 않음(참고). σ_POR{k} 가 빈 칸이면 빈 칸, σ_POR{k} = 0 이면 0."
-ms3_limit_pct_POR{k},POR{k} median shift 3 리밋 (%),ms3_limit_POR{k} 를 POR{k} 원 중앙값 절댓값으로 나눈 백분율.,3 · σ_POR{k} / |median_POR{k}| × 100 (%); 기존 Δ%와 같은 |POR median| 기준 비교용. median_POR{k}=0 이면 빈칸(사유 raw_note),판정에 쓰지 않음(참고).
+n_flier_POR{k},POR{k} 4.5σ flier 수,POR{k} 숫자 값 중 4.5σ flier 로 빼고 통계를 낸 값 수.,"POR{k} 숫자 값의 평균과 표본 표준편차(n−1)로 |x − 평균| ≥ 4.5σ 인 값 개수. 그룹별 1회만 뺀다. 값 3개 미만, 비유한 값, σ = 0 이면 빼지 않고 0",n_raw_POR{k} 는 빼기 전 개수다. 선형 원 통계(median_raw_POR{k} ~ ms3_limit_pct_POR{k})는 이 값을 뺀 뒤 낸다.
+median_raw_POR{k},POR{k} 원 중앙값,POR{k} 숫자 원데이터에서 4.5σ flier 를 뺀 중앙값.,"median(`DATA`); 4.5σ flier 제거 후 (평균±4.5σ, 그룹별 1회)",판정의 die별 회차 평균과 다르다.
+sd_raw_POR{k},POR{k} 원 표본 표준편차,POR{k} 숫자 원데이터에서 4.5σ flier 를 뺀 표본 표준편차.,"std(`DATA`; ddof=1); σ = 표본 표준편차(n−1); 4.5σ flier 제거 후 (평균±4.5σ, 그룹별 1회)",n_raw_POR{k} < 2 이면 빈 칸이다.
+med_shift_POR{k},POR{k} 산포 단위 중앙값 이동,POR{k} 와 DOE 원 중앙값 차이를 POR{k} 원 표본 표준편차로 나눈 절댓값.,"|median_POR{k} − median_DOE| / σ_POR{k}; σ = 표본 표준편차(n−1); 4.5σ flier 제거 후 (평균±4.5σ, 그룹별 1회)",판정에 쓰지 않음(참고). stability 회차 점수와 다름. 계산 조건이 없으면 raw_note_POR{k} 를 본다.
+sigma_ratio_POR{k},DOE 대 POR{k} 산포 비,DOE 원 표본 표준편차를 POR{k} 원 표본 표준편차로 나눈 값.,"σ_DOE / σ_POR{k}; σ = 표본 표준편차(n−1); 4.5σ flier 제거 후 (평균±4.5σ, 그룹별 1회)",판정에 쓰지 않음(참고). stability 회차 점수와 다름. σ_DOE = 0 이면 0 이 정상 값이다.
+ms3_limit_POR{k},POR{k} median shift 3 기준 리밋,POR{k} 원 표본 표준편차의 3배. DOE 원 중앙값이 POR{k} 원 중앙값에서 이만큼 안에 있으면 기존 median shift 3 기준을 통과한다.,"3 · σ_POR{k}; σ = 표본 표준편차(n−1); 4.5σ flier 제거 후 (평균±4.5σ, 그룹별 1회). |median_DOE − median_POR{k}| ≤ 3σ_POR{k} 이면 기존 median shift 3 기준 Pass(= med_shift ≤ 3)","판정에 쓰지 않음(참고). σ_POR{k} 가 빈 칸이면 빈 칸, σ_POR{k} = 0 이면 0."
+ms3_limit_pct_POR{k},POR{k} median shift 3 리밋 (%),ms3_limit_POR{k} 를 POR{k} 원 중앙값 절댓값으로 나눈 백분율.,"3 · σ_POR{k} / |median_POR{k}| × 100 (%); 기존 Δ%와 같은 |POR median| 기준 비교용. median_POR{k}=0 이면 빈칸(사유 raw_note); 4.5σ flier 제거 후 (평균±4.5σ, 그룹별 1회)",판정에 쓰지 않음(참고).
 raw_note_POR{k},원 통계 계산 메모,med_shift_POR{k} 와 sigma_ratio_POR{k} 를 낼 수 없는 첫 번째 이유.,n<2 / 비유한 값 / σ_ref=0 / median_ref=0 (ms3 % 없음),빈 칸이면 두 비교 값을 계산했다. σ_DOE = 0 은 메모를 남기지 않는다. median_ref=0 사유는 기존 사유 뒤에 세미콜론과 공백으로 이어 붙인다.
-med_shift_log_POR{k},POR{k} log 산포 단위 중앙값 이동,POR{k} 와 DOE 원값을 같은 log 척도로 바꾼 뒤 중앙값 차이를 POR{k} log 표본 표준편차로 나눈 절댓값.,|median(L_POR{k}) − median(L_DOE)| / σ(L_POR{k}); σ = 표본 표준편차(n−1); L = log10(x) (모두 양수) 또는 log10(−x) (모두 음수),POR{k} 와 DOE 를 합쳐 변환 방향을 정한다. 계산 조건이 없으면 raw_note_log_POR{k} 를 본다.
-sigma_ratio_log_POR{k},DOE 대 POR{k} log 산포 비,DOE log 표본 표준편차를 POR{k} log 표본 표준편차로 나눈 값.,σ(L_DOE) / σ(L_POR{k}); σ = 표본 표준편차(n−1); L = log10(x) (모두 양수) 또는 log10(−x) (모두 음수),POR{k} 와 DOE 를 합쳐 변환 방향을 정한다. σ_DOE_log = 0 이면 0 이 정상 값이다.
+n_flier_log_POR{k},POR{k} log 4.5σ flier 수,POR{k} log 값 중 4.5σ flier 로 빼고 log 통계를 낸 값 수.,"L_POR{k} 의 평균과 표본 표준편차(n−1)로 |L − 평균| ≥ 4.5σ 인 값 개수. 그룹별 1회만 뺀다. log 통계를 못 내거나(raw_note_log_POR{k} 의 0 포함 / 부호 혼재 / 비유한 값 / n<2) 값 3개 미만, σ = 0 이면 0",선형 n_flier_POR{k} 와 따로 센다. n_raw_POR{k} 는 빼기 전 개수다.
+n_flier_log_DOE_POR{k},DOE log 4.5σ flier 수 (POR{k} 비교),POR{k} 와 비교할 때 DOE log 값 중 4.5σ flier 로 빼고 log 통계를 낸 값 수.,"L_DOE 의 평균과 표본 표준편차(n−1)로 |L − 평균| ≥ 4.5σ 인 값 개수. 그룹별 1회만 뺀다. log 통계를 못 내거나 값 3개 미만, σ = 0 이면 0",log 방향을 POR{k} 와 DOE 를 합쳐 정하므로 POR 회차마다 따로 적는다. 선형 n_flier_DOE 와 따로 센다.
+med_shift_log_POR{k},POR{k} log 산포 단위 중앙값 이동,POR{k} 와 DOE 원값을 같은 log 척도로 바꾼 뒤 중앙값 차이를 POR{k} log 표본 표준편차로 나눈 절댓값.,"|median(L_POR{k}) − median(L_DOE)| / σ(L_POR{k}); σ = 표본 표준편차(n−1); L = log10(x) (모두 양수) 또는 log10(−x) (모두 음수); 4.5σ flier 제거 후 (평균±4.5σ, 그룹별 1회)",POR{k} 와 DOE 를 합쳐 변환 방향을 정한다. 계산 조건이 없으면 raw_note_log_POR{k} 를 본다.
+sigma_ratio_log_POR{k},DOE 대 POR{k} log 산포 비,DOE log 표본 표준편차를 POR{k} log 표본 표준편차로 나눈 값.,"σ(L_DOE) / σ(L_POR{k}); σ = 표본 표준편차(n−1); L = log10(x) (모두 양수) 또는 log10(−x) (모두 음수); 4.5σ flier 제거 후 (평균±4.5σ, 그룹별 1회)",POR{k} 와 DOE 를 합쳐 변환 방향을 정한다. σ_DOE_log = 0 이면 0 이 정상 값이다.
 raw_note_log_POR{k},log 원 통계 계산 메모,med_shift_log_POR{k} 와 sigma_ratio_log_POR{k} 를 낼 수 없는 첫 번째 이유.,0 포함 / 부호 혼재 / 비유한 값 / n<2 / σ_ref_log=0,POR{k} 와 DOE 를 합쳐 처음 맞는 사유 하나만 적는다. 빈 칸이면 두 log 비교 값을 계산했다. σ_DOE_log = 0 은 메모를 남기지 않는다.

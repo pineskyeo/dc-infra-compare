@@ -148,19 +148,24 @@ def test_log_stats_blank_when_log_ref_sd_is_zero():
 
 
 def test_log_columns_are_appended_without_reordering_existing_columns():
+    legacy_doe_columns = ("n_raw_DOE", "n_nonnum_DOE", "median_raw_DOE", "sd_raw_DOE")
     legacy_run_columns = ("n_raw", "n_nonnum", "median_raw", "sd_raw", "med_shift", "sigma_ratio",
                           "ms3_limit", "ms3_limit_pct", "raw_note")
-    expected_legacy = ["ITEM", *rs.DOE_COLUMNS,
+    expected_legacy = ["ITEM", *legacy_doe_columns,
                        *(f"{name}_POR{k}" for k in (1, 2) for name in legacy_run_columns)]
     log_names = {f"{name}_POR{k}" for k in (1, 2)
                  for name in ("med_shift_log", "sigma_ratio_log", "raw_note_log")}
+    flier_names = {"n_flier_DOE", *(f"{name}_POR{k}" for k in (1, 2)
+                                    for name in ("n_flier", "n_flier_log", "n_flier_log_DOE"))}
     cols = rs.column_names(2)
-    assert [name for name in cols if name not in log_names] == expected_legacy
+    assert [name for name in cols if name not in log_names | flier_names] == expected_legacy
+    assert cols[cols.index("n_nonnum_DOE") + 1] == "n_flier_DOE"
     for k in (1, 2):
+        assert cols[cols.index(f"n_nonnum_POR{k}") + 1] == f"n_flier_POR{k}"
         note_index = cols.index(f"raw_note_POR{k}")
-        assert cols[note_index:note_index + 4] == [
-            f"raw_note_POR{k}", f"med_shift_log_POR{k}",
-            f"sigma_ratio_log_POR{k}", f"raw_note_log_POR{k}"]
+        assert cols[note_index:note_index + 6] == [
+            f"raw_note_POR{k}", f"n_flier_log_POR{k}", f"n_flier_log_DOE_POR{k}",
+            f"med_shift_log_POR{k}", f"sigma_ratio_log_POR{k}", f"raw_note_log_POR{k}"]
 
 
 def test_cli_reads_dcnormal_and_accepts_common_args(tmp_path):
@@ -177,3 +182,147 @@ def test_cli_reads_dcnormal_and_accepts_common_args(tmp_path):
     assert table["ITEM"].tolist() == sorted(table["ITEM"])
     assert {"med_shift_POR3", "sigma_ratio_POR3", "raw_note_POR3"} <= set(table.columns)
     assert (table["n_raw_DOE"] > 0).all()
+
+
+# ---------------------------------------------------------------- 4.5σ flier 제거
+# z 는 극값을 포함한 σ 로 재므로 표본 n 개에서 |z| 는 (n−1)/√n 을 넘지 못한다.
+# n ≤ 22 면 그 최댓값이 4.5 보다 작아 flier 가 생길 수 없고, n = 31 이면 약 5.4 까지 간다.
+
+
+def with_extreme(seed, size=30):
+    """정규 값 size 개와, 그 평균 + 50·σ 에 놓인 극값 하나를 뒤에 붙인 배열."""
+    base = np.random.default_rng(seed).normal(10.0, 1.0, size)
+    return base, np.append(base, base.mean() + 50 * base.std(ddof=1))
+
+
+def log_values(seed, size, center=0.0):
+    return 10 ** np.random.default_rng(seed).normal(center, 0.1, size)
+
+
+def flier_columns(table):
+    return [c for c in table.columns if c.startswith("n_flier")]
+
+
+def hand_log_shift_ratio(ref, doe):
+    ref_log, doe_log = np.log10(ref), np.log10(doe)
+    sd_ref = np.std(ref_log, ddof=1)
+    return abs(np.median(ref_log) - np.median(doe_log)) / sd_ref, np.std(doe_log, ddof=1) / sd_ref
+
+
+def test_extreme_value_is_removed_from_linear_stats_but_counted_in_n_raw():
+    ref_base, ref_all = with_extreme(1)
+    doe_base, doe_all = with_extreme(2)
+    row = rs.raw_stats([frame(ref_all)], frame(doe_all)).iloc[0]
+    assert (row["n_raw_POR1"], row["n_flier_POR1"]) == (31, 1)
+    assert (row["n_raw_DOE"], row["n_flier_DOE"]) == (31, 1)
+    assert row["median_raw_POR1"] == np.median(ref_base)
+    assert row["median_raw_DOE"] == np.median(doe_base)
+    sd_ref, sd_doe = np.std(ref_base, ddof=1), np.std(doe_base, ddof=1)
+    assert row["sd_raw_POR1"] == pytest.approx(sd_ref, rel=1e-12)
+    assert row["sd_raw_DOE"] == pytest.approx(sd_doe, rel=1e-12)
+    assert row["med_shift_POR1"] == pytest.approx(
+        abs(np.median(ref_base) - np.median(doe_base)) / sd_ref, rel=1e-12)
+    assert row["sigma_ratio_POR1"] == pytest.approx(sd_doe / sd_ref, rel=1e-12)
+    assert row["ms3_limit_POR1"] == pytest.approx(3 * sd_ref, rel=1e-12)
+
+
+def test_remove_fliers_boundary_is_inclusive():
+    _, values = with_extreme(1)
+    mean, sd = float(np.mean(values)), float(np.std(values, ddof=1))
+    distance = abs(values[-1] - mean)
+    z = distance / sd
+    # z·sd 가 반올림으로 distance 를 넘으면 경계 바로 아래 float 로 내려 정확히 경계에 둔다.
+    while z * sd > distance:
+        z = np.nextafter(z, 0.0)
+    assert z >= rs.FLIER_SIGMAS
+    kept, removed = rs.remove_fliers(values, z)
+    assert removed == 1
+    assert kept.tolist() == values[:-1].tolist()
+    kept, removed = rs.remove_fliers(values, z * (1 + 1e-9))
+    assert removed == 0
+    assert kept.tolist() == values.tolist()
+
+
+def test_short_flat_and_nonfinite_groups_keep_all_values():
+    _, spiky = with_extreme(3)
+    groups = {"SHORT": [1.0, 100.0], "FLAT": [5.0] * 30, "INF": [*spiky, np.inf]}
+    for values in groups.values():
+        kept, removed = rs.remove_fliers(np.array(values), rs.FLIER_SIGMAS)
+        assert removed == 0
+        assert len(kept) == len(values)
+    por = pd.concat([frame(values, item) for item, values in groups.items()], ignore_index=True)
+    doe = pd.concat([frame(values, item) for item, values in groups.items()], ignore_index=True)
+    default = rs.raw_stats([por], doe)
+    pd.testing.assert_frame_equal(default, rs.raw_stats([por], doe, flier_sigma=0))
+    assert (default[flier_columns(default)] == 0).all().all()
+
+
+def test_flier_sigma_zero_matches_default_without_fliers_and_plain_numpy_with_one():
+    rng = np.random.default_rng(4)
+    por = [frame(rng.normal(10.0, 1.0, 20)), frame(rng.normal(10.0, 1.0, 15))]
+    doe = frame(rng.normal(10.5, 1.0, 20))  # 그룹마다 n ≤ 22 라 선형·log 모두 flier 가 없다
+    pd.testing.assert_frame_equal(rs.raw_stats(por, doe, flier_sigma=0), rs.raw_stats(por, doe))
+
+    _, ref_all = with_extreme(1)
+    _, doe_all = with_extreme(2)
+    table = rs.raw_stats([frame(ref_all)], frame(doe_all), flier_sigma=0)
+    assert (table[flier_columns(table)] == 0).all().all()
+    row = table.iloc[0]
+    sd_ref, sd_doe = np.std(ref_all, ddof=1), np.std(doe_all, ddof=1)
+    assert (row["n_raw_POR1"], row["n_raw_DOE"]) == (31, 31)
+    assert row["median_raw_POR1"] == np.median(ref_all)
+    assert row["median_raw_DOE"] == np.median(doe_all)
+    assert row["sd_raw_POR1"] == pytest.approx(sd_ref, rel=1e-12)
+    assert row["sd_raw_DOE"] == pytest.approx(sd_doe, rel=1e-12)
+    assert row["med_shift_POR1"] == pytest.approx(
+        abs(np.median(ref_all) - np.median(doe_all)) / sd_ref, rel=1e-12)
+    assert row["sigma_ratio_POR1"] == pytest.approx(sd_doe / sd_ref, rel=1e-12)
+    assert row["ms3_limit_POR1"] == pytest.approx(3 * sd_ref, rel=1e-12)
+    shift_log, ratio_log = hand_log_shift_ratio(ref_all, doe_all)
+    assert row["med_shift_log_POR1"] == pytest.approx(shift_log, rel=1e-12)
+    assert row["sigma_ratio_log_POR1"] == pytest.approx(ratio_log, rel=1e-12)
+
+
+def test_cli_flier_sigma_zero_matches_direct_call_without_removal(tmp_path):
+    data = tmp_path / "por3"
+    gc.make_por3(data)
+    runs = [data / f"por_run{k}" for k in (1, 2, 3)]
+    out = tmp_path / "out"
+    gc._run([ROOT / "raw_stats.py", *(a for run in runs for a in ("--por", run)), "--doe", data / "doe",
+             "--flier-sigma", "0", "--out", out])
+    table = pd.read_csv(out / "raw_stats.csv", encoding="utf-8-sig")
+    expected = rs.raw_stats([rs.read_side([str(run)]) for run in runs], rs.read_side([str(data / "doe")]),
+                            flier_sigma=0)
+    expected.to_csv(tmp_path / "expected.csv", index=False, encoding="utf-8-sig")
+    pd.testing.assert_frame_equal(table, pd.read_csv(tmp_path / "expected.csv", encoding="utf-8-sig"))
+    assert (table[flier_columns(table)] == 0).all().all()
+
+
+def test_log_flier_in_por_run_is_removed_only_from_log_stats():
+    ref_base = log_values(5, 30)
+    doe = log_values(6, 20, center=0.05)
+    ref_all = np.append(ref_base, 1e-5)  # log10 = −5: log 에서만 멀고 선형으로는 |z| ≈ 3~4
+    row = rs.raw_stats([frame(ref_all)], frame(doe)).iloc[0]
+    assert row["n_flier_log_POR1"] == 1
+    assert row["n_flier_log_DOE_POR1"] == 0
+    assert row["n_flier_POR1"] == 0
+    assert row["median_raw_POR1"] == np.median(ref_all)
+    shift_log, ratio_log = hand_log_shift_ratio(ref_base, doe)
+    assert row["med_shift_log_POR1"] == pytest.approx(shift_log, rel=1e-12)
+    assert row["sigma_ratio_log_POR1"] == pytest.approx(ratio_log, rel=1e-12)
+    assert row["raw_note_log_POR1"] == ""
+
+
+def test_log_flier_in_doe_is_removed_only_from_log_stats():
+    ref = log_values(7, 20)
+    doe_base = log_values(8, 30, center=0.05)
+    doe_all = np.append(doe_base, 1e-5)
+    row = rs.raw_stats([frame(ref)], frame(doe_all)).iloc[0]
+    assert row["n_flier_log_DOE_POR1"] == 1
+    assert row["n_flier_log_POR1"] == 0
+    assert row["n_flier_DOE"] == 0
+    assert row["median_raw_DOE"] == np.median(doe_all)
+    shift_log, ratio_log = hand_log_shift_ratio(ref, doe_base)
+    assert row["med_shift_log_POR1"] == pytest.approx(shift_log, rel=1e-12)
+    assert row["sigma_ratio_log_POR1"] == pytest.approx(ratio_log, rel=1e-12)
+    assert row["raw_note_log_POR1"] == ""

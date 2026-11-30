@@ -333,7 +333,24 @@ def summarize(table: pd.DataFrame) -> dict:
             "legacy_fail_reasons": legacy_fail_reasons,
             "legacy_counts_linear": legacy_counts_linear, "legacy_log_rejudged": legacy_log_rejudged,
             "legacy_log_fail_to_pass": legacy_log_fail_to_pass,
-            "legacy_overall": legacy_overall(legacy_counts)}
+            "legacy_overall": legacy_overall(legacy_counts),
+            "legacy_flier": legacy_flier(table)}
+
+
+def legacy_flier(table: pd.DataFrame) -> dict:
+    """방식 B 원데이터 통계의 선형 4.5σ flier 제거 수: flier 가 있는 ITEM 수와 뺀 값 수. log 는 세지 않는다."""
+    columns = [c for c in table.columns if c == "n_flier_DOE" or re.fullmatch(r"n_flier_POR\d+", str(c))]
+    if not columns or table.empty:
+        return {"items": 0, "values": 0}
+    per_row = table[columns].apply(pd.to_numeric, errors="coerce").fillna(0).sum(axis=1)
+    return {"items": int((per_row > 0).sum()), "values": int(per_row.sum())}
+
+
+def legacy_flier_line(flier: dict) -> str:
+    """요약 방식 B 머리말에 붙는 flier 제거 한 줄."""
+    if not flier.get("values"):
+        return "4.5σ flier 제거: 없음"
+    return f"4.5σ flier 제거: ITEM {flier['items']:,}개에서 값 {flier['values']:,}개 (선형 기준)"
 
 
 def _json_value(value):
@@ -362,6 +379,7 @@ def write_reports(out: Path, anon: bool = False,
         book = loq_check.load(out)
         summary["loq_headline"] = [_anon_text(line, namer, anon) for line in book.headline_lines()]
         summary["loq_headline_b"] = [_anon_text(line, namer, anon) for line in book.headline_lines_b()]
+    summary["loq_headline_b"] = [*summary.get("loq_headline_b", []), legacy_flier_line(summary["legacy_flier"])]
     folder = out / ("report_anon" if anon else "report")
     folder.mkdir(parents=True, exist_ok=True)
     table.to_csv(folder / "table.csv", index=False, encoding="utf-8-sig")
@@ -500,7 +518,7 @@ def _column_docs_html(col_docs: dict[str, dict[str, str]]) -> str:
         "ms3 limit = 3 · σ_ref (기존 median shift 3 기준 리밋, 원 단위)",
         "ms3 limit % = 3 · σ_ref / |median_ref| × 100 (median_ref = 0 이면 빈 칸)",
         "σ = 표본 표준편차(n−1)",
-        "가공 없음 (원 데이터 전체): 원 중앙값·표본 표준편차·median shift·sigma ratio 는 die 를 맞추거나 튀는 값을 빼지 않은 원데이터 전체로 계산",
+        "4.5σ flier 제거 후 (평균±4.5σ, 그룹별 1회): 원 중앙값·표본 표준편차·median shift·sigma ratio·ms3 limit 는 die 를 맞추지 않고, ITEM × 그룹(POR 회차, DOE)마다 평균±4.5σ 밖 값을 한 번 뺀 원데이터로 계산 (n_raw 는 빼기 전 개수, 뺀 개수는 n_flier 열)",
     )
     fixed_html = "".join(f"<li>{html.escape(sentence)}</li>" for sentence in fixed)
     fixed_html += (f'<li class="mode-a">{html.escape(OVERALL_RULE)}</li>'

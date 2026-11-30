@@ -655,7 +655,7 @@ def test_table_has_static_column_docs_and_matching_metadata(built):
             "median shift = |median_ref − median_com| / σ_ref",
             "sigma ratio = σ_com / σ_ref",
             "σ = 표본 표준편차(n−1)",
-            "가공 없음 (원 데이터 전체)",
+            "4.5σ flier 제거 후 (평균±4.5σ, 그룹별 1회)",
             report_v2.OVERALL_RULE,
             'id="col-docs"',
     ):
@@ -1536,7 +1536,9 @@ def test_summary_json_keeps_loq_headline_a_and_adds_b(built):
     assert "loq_headline" in summary and "loq_headline_b" in summary
     book = loq_check.load(built["out"])
     assert summary["loq_headline"] == book.headline_lines()
-    assert summary["loq_headline_b"] == book.headline_lines_b()
+    # 방식 B 머리말 끝에는 선형 4.5σ flier 제거 한 줄이 붙는다.
+    assert summary["loq_headline_b"] == [*book.headline_lines_b(),
+                                         report_v2.legacy_flier_line(summary["legacy_flier"])]
     assert summary["loq_headline"], "LoQ 점검 요약이 비었습니다"
     assert "동등 " in summary["loq_headline"][0]
     # 시험 줄 (check_line) 은 방식 A·B 가 같이 쓰며 판정 길 이름이 들어갈 수 있어 따로 본다.
@@ -1552,3 +1554,64 @@ def test_summary_json_keeps_loq_headline_a_and_adds_b(built):
     assert section_a, "방식 A LoQ 점검 섹션이 없습니다"
     for line in summary["loq_headline"]:
         assert f"<li>{html.escape(line)}</li>" in section_a.group(1), line
+
+
+# ---------------------------------------------------------------- 방식 B 4.5σ flier 요약
+
+def flier_raw(items, per_item):
+    """items 의 ITEM 마다 n_flier_* 열을 채운 raw_stats 표. per_item: (DOE, POR1, log_POR1, log_DOE_POR1)."""
+    rows = [{"ITEM": item, "n_flier_DOE": doe, "n_flier_POR1": por,
+             "n_flier_log_POR1": log_por, "n_flier_log_DOE_POR1": log_doe}
+            for item, (doe, por, log_por, log_doe) in zip(items["ITEM"], per_item)]
+    return pd.DataFrame(rows)
+
+
+# log 열 값은 세지 않아야 하므로 일부러 크게 둔다. 선형만 세면 ITEM 2개, 값 2 + 1 + 3 = 6개.
+FLIER_COUNTS = [(0, 0, 5, 0), (2, 0, 0, 0), (0, 0, 0, 7), (1, 3, 9, 9)]
+
+
+def test_summarize_legacy_flier_counts_linear_columns_only():
+    items = method_b_items()
+    table = report_v2.make_table(items, flier_raw(items, FLIER_COUNTS))
+    assert report_v2.summarize(table)["legacy_flier"] == {"items": 2, "values": 6}
+
+    none = report_v2.make_table(items, flier_raw(items, [(0, 0, 4, 4)] * len(items)))
+    assert report_v2.summarize(none)["legacy_flier"] == {"items": 0, "values": 0}
+    # raw_stats.csv 가 없어 n_flier_* 열이 빈 칸이면 0 으로 센다.
+    assert report_v2.summarize(report_v2.make_table(items))["legacy_flier"] == {"items": 0, "values": 0}
+
+
+def test_legacy_flier_line_text():
+    assert report_v2.legacy_flier_line({"items": 2, "values": 6}) == "4.5σ flier 제거: ITEM 2개에서 값 6개 (선형 기준)"
+    assert report_v2.legacy_flier_line({"items": 0, "values": 0}) == "4.5σ flier 제거: 없음"
+
+
+def test_write_reports_appends_flier_line_last_in_b_headline(tmp_path):
+    items = method_b_items()
+    with_flier = tmp_path / "with_flier"
+    with_flier.mkdir()
+    items.to_csv(with_flier / "items.csv", index=False, encoding="utf-8-sig")
+    flier_raw(items, FLIER_COUNTS).to_csv(with_flier / "raw_stats.csv", index=False, encoding="utf-8-sig")
+    _, summary = report_v2.write_reports(with_flier)
+    assert summary["legacy_flier"] == {"items": 2, "values": 6}
+    assert summary["loq_headline_b"][-1] == "4.5σ flier 제거: ITEM 2개에서 값 6개 (선형 기준)"
+    assert summary["loq_headline"] == []
+
+    without = tmp_path / "without_flier"
+    without.mkdir()
+    items.to_csv(without / "items.csv", index=False, encoding="utf-8-sig")
+    _, summary = report_v2.write_reports(without)
+    assert summary["loq_headline_b"][-1] == "4.5σ flier 제거: 없음"
+
+
+def test_method_a_columns_and_summary_do_not_depend_on_flier_columns():
+    items = method_b_items()
+    plain = report_v2.make_table(items)
+    flier = report_v2.make_table(items, flier_raw(items, FLIER_COUNTS))
+    a_columns = [c for c in ("data_type", *report_v2.TABLE_A_ONLY_COLUMNS) if c in plain.columns]
+    assert {"verdict_final", "judged_by"} <= set(a_columns)
+    pd.testing.assert_frame_equal(flier[a_columns], plain[a_columns])
+
+    summary_plain, summary_flier = report_v2.summarize(plain), report_v2.summarize(flier)
+    for key in ("verdict_counts", "loq", "overall"):
+        assert summary_flier[key] == summary_plain[key], key
