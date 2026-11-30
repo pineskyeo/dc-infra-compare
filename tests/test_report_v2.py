@@ -304,7 +304,7 @@ def test_legacy_verdict_rules():
 
 
 def full_legacy(counts):
-    return {v: counts.get(v, 0) for v in report_v2.LEGACY_VERDICTS}
+    return {v: counts.get(v, 0) for v in ("Pass", "Fail", "판정 불가")}
 
 
 def test_legacy_overall_rule():
@@ -483,7 +483,7 @@ def test_index_page_has_verdict_mode_switch_and_both_card_sets(built):
     assert summary["legacy_counts"] == {v: int(b_counts_csv.get(v, 0)) for v in b_verdicts}
     legacy_log_counts_csv = table_csv["verdict_legacy_log"].astype(str).value_counts()
     assert summary["legacy_counts_r13"] == {
-        v: int(legacy_log_counts_csv.get(v, 0)) for v in report_v2.LEGACY_VERDICTS
+        v: int(legacy_log_counts_csv.get(v, 0)) for v in ("Pass", "Fail", "판정 불가")
     }
     assert summary["legacy_fail_reasons"] == dict(zip(reason_names, expected_reasons))
 
@@ -1375,10 +1375,12 @@ def test_summarize_uses_b_counts_fail_rule_and_keeps_r13_counts():
 
     expected_r13 = {
         verdict: int((table["verdict_legacy_log"] == verdict).sum())
-        for verdict in report_v2.LEGACY_VERDICTS
+        for verdict in ("Pass", "Fail", "판정 불가")
     }
     assert expected_r13 == full_legacy({"Pass": 1, "Fail": 1})
     assert summary["legacy_counts_r13"] == expected_r13
+    assert set(summary["legacy_counts_r13"]) == {"Pass", "Fail", "판정 불가"}
+    assert set(summary["legacy_counts_linear"]) == {"Pass", "Fail", "판정 불가"}
 
 
 def test_method_a_columns_and_summary_do_not_depend_on_b_columns():

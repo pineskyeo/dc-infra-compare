@@ -227,7 +227,7 @@ table.map th{white-space:nowrap}
   <h2>② 정량한계 LoQ</h2>
   <p class="lead">1회 측정값을 숫자로 믿을 수 있는 최소 크기입니다. 이보다 작은 값은 "&lt;LoQ"로 보고합니다.</p>
   <div class="formula">
-    <div>σ = max( σ<sub>r</sub>, Δx<sub>데이터</sub>/√12, Δx<sub>장비</sub>/√12, σ<sub>blank</sub> )</div>
+    <div>σ = max( √(σ<sub>r</sub>² + σ<sub>run</sub>²), Δx<sub>데이터</sub>/√12, Δx<sub>장비</sub>/√12, σ<sub>blank</sub> )</div>
     <div>LoD = 3.29·σ    LoQ = 10·σ   <span class="c">LoQ = 1회 측정의 상대표준편차가 10%가 되는 크기</span></div>
     <div class="c">Δx: 분해능(값 사이 가장 작은 간격). 계단값이라 3회가 같으면 σ<sub>r</sub> = 0이 되는 것을 막음. √12 = 반올림 오차의 표준편차</div>
     <div class="c">blank: 원측정값이라 CALCVAL로 ITEM 단위로 바꿀 수 있을 때만. LoQ<sub>blank</sub> = |평균| + 10·SD</div>
@@ -393,7 +393,7 @@ table.map th{white-space:nowrap}
     <tr><td class="mono">por_median</td><td>die별 POR 3회 평균의 중앙값</td><td>②</td></tr>
     <tr><td class="mono">POR1_mean … DOE_mean</td><td>회차별 평균 (DOE만 벗어났는지 보는 용도)</td><td>참고</td></tr>
     <tr><td class="mono">sigma_die · sigma_run</td><td>반복성 σ<sub>r</sub>, 회차 간 정밀도 σ<sub>run</sub></td><td>①</td></tr>
-    <tr><td class="mono">LoQ · LoD · limit_source</td><td>정량한계, 검출한계와 그것을 정한 쪽 (POR 반복 / 데이터 분해능 / 장비 분해능 / blank)</td><td>②</td></tr>
+    <tr><td class="mono">LoQ · LoD · limit_source</td><td>정량한계, 검출한계와 그것을 정한 쪽 (POR 반복+회차 (√(σ<sub>r</sub>²+σ<sub>run</sub>²)) / 데이터 분해능 / 장비 분해능 / blank)</td><td>②</td></tr>
     <tr><td class="mono">center · ci_low · ci_high</td><td>편향 b = median(d), 90% 신뢰구간</td><td>③</td></tr>
     <tr><td class="mono">delta · policy_margin · run_margin · delta_source</td><td>동등 한계와 구성 (실용 + 회차 예측)</td><td>④</td></tr>
     <tr><td class="mono">doe_center</td><td>LoQ 미만: POR 중앙값 + b</td><td>⑥</td></tr>
@@ -546,9 +546,9 @@ window.addEventListener("hashchange",route);route();
 
 /* ── ② LoQ ── */
 (function(){
-  const SC=[{n:"일반",c:[["σr (POR 반복)",1.0],["데이터 분해능/√12",0.3/Math.sqrt(12)*3],["장비 분해능/√12",0.02],["blank",0.45]]},
-            {n:"계단값",c:[["σr (POR 반복)",0],["데이터 분해능/√12",2/Math.sqrt(12)],["장비 분해능/√12",0.02],["blank",0.45]]},
-            {n:"blank 큼",c:[["σr (POR 반복)",0.5],["데이터 분해능/√12",0.3/Math.sqrt(12)*3],["장비 분해능/√12",0.02],["blank",0.8]]}];
+  const SC=[{n:"일반",c:[["√(σr²+σrun²) (POR 반복+회차)",1.0],["데이터 분해능/√12",0.3/Math.sqrt(12)*3],["장비 분해능/√12",0.02],["blank",0.45]]},
+            {n:"계단값",c:[["√(σr²+σrun²) (POR 반복+회차)",0],["데이터 분해능/√12",2/Math.sqrt(12)],["장비 분해능/√12",0.02],["blank",0.45]]},
+            {n:"blank 큼",c:[["√(σr²+σrun²) (POR 반복+회차)",0.5],["데이터 분해능/√12",0.3/Math.sqrt(12)*3],["장비 분해능/√12",0.02],["blank",0.8]]}];
   let sc=0;const svg=$("#lq"),W=640,inp=$("#lq-v");
   function draw(){clear(svg);const c=SC[sc].c,sig=Math.max(...c.map(v=>v[1])),loq=10*sig,lod=3.29*sig,val=inp.value/10;
     const X=lin(0,20,190,W-20);
