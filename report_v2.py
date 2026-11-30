@@ -93,8 +93,6 @@ def judged_by(row) -> str:
         return basis
     if final == "동등":
         kind = loq_check.pass_kind(row)
-        if kind == loq_check.K_SHIFT:
-            return "TOST"
         if kind in loq_check.RULE_PASSES:
             return "LoQ 규칙"
         if kind == loq_check.K_STAGE3:

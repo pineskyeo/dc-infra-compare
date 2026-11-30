@@ -298,6 +298,17 @@ def test_cli_flier_sigma_zero_matches_direct_call_without_removal(tmp_path):
     assert (table[flier_columns(table)] == 0).all().all()
 
 
+def test_flat_ref_after_flier_removal_blanks_stats_and_counts_the_flier():
+    # 결정 (Dev 2026-11-30): flier 를 뺀 뒤 σ=0 이면 통계는 빈 칸, n_flier 는 실제로 뺀 개수
+    ref = [1.0] * 30 + [2.0]  # n = 31: 2.0 의 |z| ≈ 5.4 ≥ 4.5 라 빠지고 남은 30개는 모두 1.0
+    doe = np.random.default_rng(9).normal(1.0, 0.1, 31)
+    row = rs.raw_stats([frame(ref)], frame(doe)).iloc[0]
+    assert row["n_flier_POR1"] == 1
+    assert np.isnan(row["med_shift_POR1"])
+    assert np.isnan(row["sigma_ratio_POR1"])
+    assert "σ_ref=0" in row["raw_note_POR1"]
+
+
 def test_log_flier_in_por_run_is_removed_only_from_log_stats():
     ref_base = log_values(5, 30)
     doe = log_values(6, 20, center=0.05)

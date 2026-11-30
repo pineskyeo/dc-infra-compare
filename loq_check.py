@@ -39,7 +39,7 @@ from explain import add_figure_note, share_text  # noqa: E402
 from fail_evidence import add_raw_args  # noqa: E402
 from plot_verdicts import configure_font  # noqa: E402
 from por_doe_compare import (  # noqa: E402
-    JUDGED, LOQ_PASS_BELOW, LOQ_PASS_CROSS, LOQ_PASS_SHIFT, LOQ_ZONE_NAMES, MIN_DIE, R_ABS, R_EXCLUDED, R_LINEAR, R_LOQ,
+    JUDGED, LOQ_PASS_BELOW, LOQ_PASS_CROSS, LOQ_ZONE_NAMES, MIN_DIE, R_ABS, R_EXCLUDED, R_LINEAR, R_LOQ,
     POR_MEAN_RE, RESCALED, ST_NEAR_LOQ, _status_parts, _text, ci_median, loq_verdict, rescaled_verdicts, robust_sigma, route_method,
     tost,
 )
@@ -62,14 +62,14 @@ SIM_ROUTES = (R_LOQ, R_ABS, R_LINEAR, R_EXCLUDED)       # 3단계 판정 열을 
 N_BOOT, SEED, BOOT_PCT = 2000, 0, (5.0, 95.0)
 
 # 동등이 된 이유. 2단계 사유 상수 → 이유, 2단계는 차이·미결인데 판정 길이 동등을 주면 K_STAGE3, 모르는 사유는 K_OTHER
-K_SHIFT, K_BELOW, K_CROSS, K_STAGE3 = "이동이 허용폭 안", "DOE 구간도 LoQ 아래", "DOE 구간이 LoQ에 걸침", "판정 길"
+K_BELOW, K_CROSS, K_STAGE3 = "DOE 구간도 LoQ 아래", "DOE 구간이 LoQ에 걸침", "판정 길"
 K_OTHER = "기타"
-PASS_KINDS = {LOQ_PASS_SHIFT: K_SHIFT, LOQ_PASS_BELOW: K_BELOW, LOQ_PASS_CROSS: K_CROSS}
+PASS_KINDS = {LOQ_PASS_BELOW: K_BELOW, LOQ_PASS_CROSS: K_CROSS}
 RULE_PASSES = (K_BELOW, K_CROSS)                         # LoQ 규칙으로 동등: 보통 TOST 였다면 차이·미결
 LISTED = (*RULE_PASSES, K_STAGE3)                         # ITEM 표에 싣는 동등 (LoQ 규칙이나 판정 길로)
-PASS_ORDER = (K_SHIFT, K_BELOW, K_CROSS, K_STAGE3, K_OTHER)
+PASS_ORDER = (K_BELOW, K_CROSS, K_STAGE3, K_OTHER)
 KIND_ORDER = (*PASS_ORDER, "미결", "차이")
-KIND_COLORS = {K_SHIFT: "#009E73", K_BELOW: "#0072B2", K_CROSS: "#56B4E9", K_STAGE3: "#CC79A7", K_OTHER: "#999999",
+KIND_COLORS = {K_BELOW: "#0072B2", K_CROSS: "#56B4E9", K_STAGE3: "#CC79A7", K_OTHER: "#999999",
                "미결": "#E69F00", "차이": "#D55E00"}
 
 ITEM_COLS = ["ITEM", "UNIT", "zone", "verdict_final", "pass_kind", "route", "verdict_tost", "por_loq", "doe_lo_loq",
@@ -283,8 +283,7 @@ def item_trials(row: Mapping, Y: np.ndarray, z: np.ndarray) -> tuple[pd.DataFram
     base, loq, delta = (_f(row.get(k)) for k in ("por_median", "LoQ", "delta"))
     t.insert(0, "ITEM", row["ITEM"])
     t["verdict_final"] = rescaled_verdicts(frame, 1.0).to_numpy()
-    t["verdict_rule"] = [loq_verdict(c, lo, hi, delta, base, loq)[0] for c, lo, hi in
-                         zip(t["center"], t["ci_low"], t["ci_high"])]
+    t["verdict_rule"] = [loq_verdict(lo, hi, base, loq)[0] for lo, hi in zip(t["ci_low"], t["ci_high"])]
     t["verdict_tost"] = [tost(c, lo, hi, delta)[0] for c, lo, hi in zip(t["center"], t["ci_low"], t["ci_high"])]
     d = z - Y.mean(axis=1)
     noise = robust_sigma(np.concatenate(d0s))      # 회차마다 중앙값을 뺀다: 실제 d 의 MAD 에도 회차 이동은 빠져 있다
@@ -386,8 +385,7 @@ def why(r: Mapping) -> str:
     """ITEM 하나를 쉬운 말 한두 문장으로: 어떻게 판정됐나, 시험에서 어디부터 잡히나, 재확인."""
     kind = _text(r.get("pass_kind"))
     span = f"POR {_x(_f(r.get('por_loq')))}×LoQ, DOE 구간 {_x(_f(r.get('doe_lo_loq')))}~{_x(_f(r.get('doe_hi_loq')))}×LoQ"
-    head = {K_SHIFT: "이동이 허용폭 안이라 동등 (LoQ 규칙 없이도 동등)",
-            K_BELOW: "DOE 구간도 LoQ 아래라 동등",
+    head = {K_BELOW: "DOE 구간도 LoQ 아래라 동등",
             K_CROSS: "DOE 구간이 LoQ 에 걸쳐 동등",
             K_STAGE3: f"2단계는 {_text(r.get('verdict'))}이지만 판정 길 '{_text(r.get('route'))}' 에서 동등"}.get(
         kind, f"최종 {kind}")
@@ -648,8 +646,8 @@ class LoqBook:
         g, c = self.summary.ledger, self.check
         n_eq = g.final["동등"]
         flagged = "" if g.rule_flagged is None else f", 재확인 확인 필요 {g.rule_flagged:,}개"
-        q1 = (f"LoQ 아래 ITEM {Count(g.n_zone, n_eq).text('개')} 가 동등이다. 그중 {g.passes.get(K_SHIFT, 0):,}개는 "
-              f"이동이 허용폭 안이라 LoQ 규칙 없이도 동등이고, {g.rule_pass:,}개가 LoQ 규칙으로 동등이 됐다 (보통 TOST "
+        q1 = (f"LoQ 아래 ITEM {Count(g.n_zone, n_eq).text('개')} 가 동등이다. 그중 "
+              f"{g.rule_pass:,}개가 LoQ 규칙으로 동등이 됐다 (보통 TOST "
               f"였다면 차이 {g.rule_tost['차이']:,}개·미결 {g.rule_tost['미결']:,}개{flagged}).")
         if g.stage3:
             q1 += f" 이와 따로 {g.stage3_line()}."

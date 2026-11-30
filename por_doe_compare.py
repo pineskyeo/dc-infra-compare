@@ -18,9 +18,8 @@
        LoQ 근처 ITEM 에서만 accuracy 옵션(5)이 쓴다. 그 밖은 참고
    정량 (|POR| ≥ LoQ): 신뢰구간이 ±Δ 안 → 동등, 통째로 밖 → 차이, 걸침 → 미결
    LoQ 미만: 값은 "<LoQ"로 보고한다 (IUPAC). DOE 수준 구간 = POR 수준 중앙값 + [ci_low, ci_high] (loq_verdict).
-     신뢰구간이 ±Δ 안 → 동등. DOE 구간이 통째로 LoQ 이상이 아니면 (LoQ 미만이거나 LoQ 에 걸침) → 동등
-     ("<LoQ 보고 일치"). DOE 구간이 통째로 LoQ 이상이고 신뢰구간이 통째로 ±Δ 밖 → 차이 (보고가 숫자로 바뀜),
-     ±Δ 에 걸침 → 미결
+     DOE 구간이 LoQ 미만이거나 LoQ 에 걸치면 → 동등 ("<LoQ 보고 일치"), 통째로 LoQ 이상이면 → 차이
+     (보고가 숫자로 바뀜), 구간 계산 불가(NaN) → 미결. ±Δ 는 LoQ 미만 판정에 쓰지 않는다
    판정 제외: 판정할 것이 없는 ITEM. 맞는 원인 모두를 아래 순서로 '; ' 구분해 reason에 적는다 (EXCLUSION_CAUSES)
      (1) 중심·신뢰구간 NaN/inf
      (2) 회차 0값: POR 회차나 DOE 하나가 die 절반 넘게 정확히 0인데 다른 쪽 하나라도 절반 넘게 0이 아님 (이름을 적음)
@@ -612,8 +611,7 @@ def tost(center: float, lo: float, hi: float, delta: float) -> tuple[str, str]:
 
 
 LOQ_BELOW, LOQ_ABOVE, LOQ_CROSS = "LoQ 미만", "LoQ 이상", "LoQ 에 걸침"
-# 2단계 LoQ 판정이 동등을 주는 세 가지 사유 (loq_check 가 이 상수로 동등이 된 이유를 센다)
-LOQ_PASS_SHIFT = "<LoQ 보고 일치 (이동이 ±Δ 안)"
+# 2단계 LoQ 판정이 동등을 주는 두 가지 사유 (loq_check 가 이 상수로 동등이 된 이유를 센다)
 LOQ_PASS_BELOW = "<LoQ 보고 일치 (DOE 구간도 LoQ 미만)"
 LOQ_PASS_CROSS = "<LoQ 보고 일치 (DOE 구간이 LoQ에 걸침)"
 
@@ -625,29 +623,25 @@ def loq_side(lo: float, hi: float, loq: float) -> str:
     return LOQ_ABOVE if lo >= loq or hi <= -loq else LOQ_CROSS
 
 
-def loq_verdict(center: float, lo: float, hi: float, delta: float, base: float, loq: float) -> tuple[str, str]:
-    """2단계 LoQ 판정 (|POR 중앙값| < LoQ). DOE 수준 구간 = base (POR 수준 중앙값) + [lo, hi]."""
-    shift = tost(center, lo, hi, delta)[0]
+def loq_verdict(lo: float, hi: float, base: float, loq: float) -> tuple[str, str]:
+    """2단계 LoQ 판정 (|POR 중앙값| < LoQ). DOE 수준 구간 = base (POR 수준 중앙값) + [lo, hi] 이
+    LoQ 와 어디에 있나만 본다 (±Δ 는 쓰지 않는다). LoQ 미만이거나 LoQ 에 걸치면 동등 (<LoQ 보고 일치),
+    통째로 LoQ 이상이면 차이 (보고가 숫자로 바뀜), 구간 끝이 NaN/inf 면 미결."""
     a, b = base + lo, base + hi
+    if not (np.isfinite(a) and np.isfinite(b)):
+        return "미결", "DOE 구간 계산 불가"
     side = loq_side(a, b, loq)
-    span = f"DOE 구간 {a:.4g}~{b:.4g}"
-    if shift == "동등":
-        return "동등", LOQ_PASS_SHIFT
     if side == LOQ_BELOW:
         return "동등", LOQ_PASS_BELOW
     if side == LOQ_CROSS:
         return "동등", LOQ_PASS_CROSS
-    if shift == "차이":
-        return "차이", f"{span}가 LoQ({loq:.4g}) 이상이고 이동 {center:+.4g}가 ±Δ({delta:.4g}) 밖"
-    return "미결", f"{span}가 LoQ({loq:.4g}) 이상이지만 이동 구간이 ±Δ({delta:.4g})에 걸침"
+    return "차이", f"DOE 구간 {a:.4g}~{b:.4g}가 통째로 LoQ({loq:.4g}) 이상"
 
 
 def reason_group(reason: pd.Series) -> pd.Series:
     """사유에서 숫자를 빼고 종류만 남긴다 (표로 세기 위해). 판정 제외 사유는 괄호 속 값을 뺀다."""
     s = (reason.astype(str)
-         .str.replace(r"^shift .*밖$", "shift가 ±Δ 밖", regex=True)
-         .str.replace(r"^DOE 구간 .*밖$", "LoQ 미만: DOE 구간 ≥ LoQ이고 이동이 ±Δ 밖", regex=True)
-         .str.replace(r"^DOE 구간 .*±Δ\([^)]*\)에 걸침$", "LoQ 미만: DOE 구간 ≥ LoQ, 이동이 ±Δ에 걸침", regex=True))
+         .str.replace(r"^shift .*밖$", "shift가 ±Δ 밖", regex=True))
     return s.where(~s.str.startswith(V_EXCLUDED), s.str.replace(r" \([^)]*\)", "", regex=True))
 
 
@@ -810,7 +804,7 @@ def judge(Y: np.ndarray, z: np.ndarray, r: float, blank_lim=None,
         zone = "검출한계 이하" if level < lod else "검출~정량"
         base = float(np.median(R))
         out.update(zone=zone, doe_center=base + center, range_doe="")   # 바닥 값은 DOE/POR 비가 의미 없어 DOE range를 정하지 않음
-        verdict, why = loq_verdict(center, lo, hi, delta, base, loq)
+        verdict, why = loq_verdict(lo, hi, base, loq)
         return {**out, "verdict": verdict, "reason": why}, outlier
 
     src_d = "정책 + 회차"
@@ -989,8 +983,8 @@ def _scaled_stage12(row: Mapping, scale: float) -> str | None:
         return _scaled_tost(row, CI_COLS, delta, scale)
     nums = [_num(row, k) for k in (*CI_COLS, "por_median", "LoQ")]
     if zone in LOQ_ZONE_NAMES and np.isfinite([*nums, delta]).all() and delta > 0:
-        c, lo, hi, base, loq = nums
-        return loq_verdict(c, lo, hi, delta * scale, base, loq)[0]
+        _, lo, hi, base, loq = nums
+        return loq_verdict(lo, hi, base, loq)[0]
     return None
 
 

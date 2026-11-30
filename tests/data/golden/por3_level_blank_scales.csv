@@ -5,8 +5,8 @@ VT_NOISY_DOE,미결,미결,log,정량,해상도 부족 (신뢰구간 반폭 ≥ 
 IDSAT_SPEC,동등,동등,linear,정량,90% 신뢰구간이 ±Δ 안,동등,90% 신뢰구간이 ±Δ 안,동등,item,정상
 IOFF_FLOOR,동등,동등,loq,검출한계 이하,<LoQ 보고 일치 (DOE 구간도 LoQ 미만),판정 제외,부호 섞임,,auto→linear,회차 흔들림
 IOFF_LEAK,동등,동등,loq,검출한계 이하,<LoQ 보고 일치 (DOE 구간도 LoQ 미만),판정 제외,부호 섞임,,auto→linear,회차 흔들림
-IOFF_RUNWOBBLE,동등,동등,loq,검출한계 이하,<LoQ 보고 일치 (이동이 ±Δ 안),판정 제외,부호 섞임,,item,정상
-IOFF_STEP,동등,동등,loq,검출한계 이하,<LoQ 보고 일치 (이동이 ±Δ 안),판정 제외,0값 있음,,auto→linear,산포 0
+IOFF_RUNWOBBLE,동등,동등,loq,검출한계 이하,<LoQ 보고 일치 (DOE 구간도 LoQ 미만),판정 제외,부호 섞임,,item,정상
+IOFF_STEP,동등,동등,loq,검출한계 이하,<LoQ 보고 일치 (DOE 구간도 LoQ 미만),판정 제외,0값 있음,,auto→linear,산포 0
 ION_OUTLIER,동등,동등,linear,정량,90% 신뢰구간이 ±Δ 안,동등,90% 신뢰구간이 ±Δ 안,동등,item,정상
 RON_CONTACT,동등,동등,linear,정량,90% 신뢰구간이 ±Δ 안,동등,90% 신뢰구간이 ±Δ 안,,linear,정상
 VT_SAME,동등,동등,linear,정량,90% 신뢰구간이 ±Δ 안,동등,90% 신뢰구간이 ±Δ 안,동등,log,정상

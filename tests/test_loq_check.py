@@ -15,7 +15,8 @@ import pytest
 
 import loq_check
 import report
-from por_doe_compare import K_LOD, K_LOQ, add_final_verdict, judge, judge_item, loq_verdict, s_noise, tost
+from por_doe_compare import (K_LOD, K_LOQ, LOQ_PASS_BELOW, LOQ_PASS_CROSS, add_final_verdict, judge, judge_item,
+                             loq_verdict, s_noise, tost)
 
 ROOT = Path(__file__).resolve().parents[1]
 POR = ["POR1", "POR2", "POR3"]
@@ -199,7 +200,7 @@ def test_items_csv_untouched(tmp_path):
 def hand_row(name: str, lo: float, hi: float, **extra) -> dict:
     """POR 중앙값 3, LoQ 10, Δ 2 (SOP 2단계 그림용 예). 2단계 판정은 loq_verdict 그대로."""
     base, loq, delta, c = 3.0, 10.0, 2.0, (lo + hi) / 2
-    verdict, reason = loq_verdict(c, lo, hi, delta, base, loq)
+    verdict, reason = loq_verdict(lo, hi, base, loq)
     return {"ITEM": name, "UNIT": "A", "zone": "검출~정량", "verdict": verdict, "reason": reason, "center": c,
             "ci_low": lo, "ci_high": hi, "delta": delta, "por_median": base, "LoQ": loq, "LoD": 3.29,
             "route": "LoQ 판정", "cls_level": "바닥 아래", **extra}
@@ -218,18 +219,17 @@ def test_item_average_rates_keep_the_ends_exact():
 
 
 def test_ledger_finds_each_pass_kind():
-    rows = [hand_row("P_SHIFT", -1.5, 1.5), hand_row("P_BELOW", 2.5, 5.5), hand_row("P_CROSS", 6, 9),
+    rows = [hand_row("P_BELOW", 2.5, 5.5), hand_row("P_CROSS", 6, 9),
             hand_row("P_ABS", 9, 12, route="절대 허용폭", cls_level="0 중심", abs_delta=20.0,
                      verdict_abs=tost(10.5, 9, 12, 20.0)[0]),
             hand_row("P_DIFF", 9, 12), {**hand_row("OTHER", 0, 1), "zone": "정량"}]
     items = add_final_verdict(pd.DataFrame(rows))
     led = loq_check.ledger_frame(items, None).set_index("ITEM")
     assert "OTHER" not in led.index
-    assert led["pass_kind"].to_dict() == {"P_SHIFT": loq_check.K_SHIFT, "P_BELOW": loq_check.K_BELOW,
-                                          "P_CROSS": loq_check.K_CROSS, "P_ABS": loq_check.K_STAGE3, "P_DIFF": "차이"}
+    assert led["pass_kind"].to_dict() == {"P_BELOW": loq_check.K_BELOW, "P_CROSS": loq_check.K_CROSS,
+                                          "P_ABS": loq_check.K_STAGE3, "P_DIFF": "차이"}
     assert led.loc["P_ABS", "verdict"] == "차이" and led.loc["P_ABS", "verdict_final"] == "동등"
     assert set(led.loc[["P_BELOW", "P_CROSS", "P_ABS"], "verdict_tost"]) <= {"차이", "미결"}
-    assert led.loc["P_SHIFT", "verdict_tost"] == "동등"
     assert led.loc["P_BELOW", "doe_hi_loq"] == pytest.approx(0.85)
 
 
@@ -239,10 +239,9 @@ def test_every_loq_pass_reason_has_a_kind():
     for base in (-8.0, -3.0, 0.0, 0.5, 3.0, 9.5):
         for center in np.linspace(-15, 15, 31):
             for half in (0.2, 1.0, 3.0, 8.0):
-                for delta in (0.5, 2.0, 6.0):
-                    v, why = loq_verdict(center, center - half, center + half, delta, base, 10.0)
-                    if v == "동등":
-                        reasons.add(why)
+                v, why = loq_verdict(center - half, center + half, base, 10.0)
+                if v == "동등":
+                    reasons.add(why)
     assert reasons == set(loq_check.PASS_KINDS)
 
 
@@ -259,7 +258,7 @@ def test_unknown_pass_reason_is_counted_as_other(tmp_path):
 
 
 def test_summary_names_stage3_route_and_counts_rule_passes(tmp_path):
-    rows = [hand_row("P_SHIFT", -1.5, 1.5), hand_row("P_BELOW", 2.5, 5.5),
+    rows = [hand_row("P_BELOW", 2.5, 5.5),
             hand_row("P_ABS", 9, 12, route="절대 허용폭", cls_level="0 중심", abs_delta=20.0, verdict_abs="동등")]
     folder = tmp_path / "A1"
     folder.mkdir()
@@ -267,12 +266,12 @@ def test_summary_names_stage3_route_and_counts_rule_passes(tmp_path):
     book = loq_check.load(folder)
     g = book.summary.ledger
     assert book.check is None
-    assert g.passes == {loq_check.K_SHIFT: 1, loq_check.K_BELOW: 1, "판정 길 (절대 허용폭)": 1}
+    assert g.passes == {loq_check.K_BELOW: 1, "판정 길 (절대 허용폭)": 1}
     assert g.rule_pass == 1, "판정 길로 동등은 LoQ 규칙으로 동등에 세지 않음"
     assert g.rule_tost == {"차이": 1, "미결": 0} and g.rule_flagged is None
     assert g.stage3 == {"절대 허용폭": 1}
     lines = book.headline_lines()
-    assert lines[0] == "LoQ 아래 ITEM 3개 (전체 3개 중): 동등 3 · 미결 0 · 차이 0"
+    assert lines[0] == "LoQ 아래 ITEM 2개 (전체 2개 중): 동등 2 · 미결 0 · 차이 0"
     assert "LoQ 규칙으로 동등 1개" in lines[1]
     assert "판정 길(절대 허용폭)이 2단계 차이·미결을 동등으로 바꾼 ITEM 1개." in lines
     assert "시험은 아직 없음 (dcc.py loq A1)" in lines
@@ -520,3 +519,43 @@ def test_run_shift_moves_item_from_quant_to_loq_zone():
     assert out["zone"] != "정량"
     assert out["zone"] in ("검출한계 이하", "검출~정량")
     assert out["verdict"] in ("동등", "미결", "차이")
+
+
+# 결정 (2026-11-30): LoQ 미만 판정은 DOE 구간 위치만 본다 (±Δ 안 씀). 아래는 합성 숫자만 쓴다 (LoQ 10).
+
+def test_d_below_loq_is_equivalent():
+    assert loq_verdict(1.0, 4.0, 3.0, 10.0) == ("동등", LOQ_PASS_BELOW)        # DOE 4~7
+
+
+def test_d_crossing_loq_is_equivalent():
+    assert loq_verdict(5.0, 9.0, 3.0, 10.0) == ("동등", LOQ_PASS_CROSS)        # DOE 8~12
+
+
+def test_d_above_loq_with_shift_inside_delta_is_now_difference():
+    # 결정 (2026-11-30): LoQ 미만 판정은 DOE 구간 위치만 본다 (±Δ 안 씀)
+    lo, hi, base, delta = 1.0, 2.0, 9.5, 3.0                                   # DOE 10.5~11.5, 이동 1~2 ⊂ ±3
+    assert tost((lo + hi) / 2, lo, hi, delta)[0] == "동등", "옛 규칙이면 동등이었던 예"
+    verdict, reason = loq_verdict(lo, hi, base, 10.0)
+    assert verdict == "차이"
+    assert "통째로 LoQ" in reason and "±Δ" not in reason
+
+
+def test_d_above_loq_with_shift_crossing_delta_is_now_difference():
+    # 결정 (2026-11-30): LoQ 미만 판정은 DOE 구간 위치만 본다 (±Δ 안 씀)
+    lo, hi, base, delta = 1.0, 4.0, 9.5, 2.0                                   # DOE 10.5~13.5, 이동 1~4 가 Δ 2 에 걸침
+    assert tost((lo + hi) / 2, lo, hi, delta)[0] == "미결", "옛 규칙이면 미결이었던 예"
+    verdict, reason = loq_verdict(lo, hi, base, 10.0)
+    assert verdict == "차이" and "통째로 LoQ" in reason
+
+
+@pytest.mark.parametrize("lo, hi, base", [(np.nan, 2.0, 3.0), (1.0, np.nan, 3.0), (1.0, 2.0, np.nan)])
+def test_d_nan_interval_or_base_is_undecided(lo, hi, base):
+    assert loq_verdict(lo, hi, base, 10.0) == ("미결", "DOE 구간 계산 불가")
+
+
+def test_d_quant_zone_verdict_is_still_plain_tost():
+    """POR 수준 50, die 잡음 0.1 (LoQ ≈ 1): 정량 ITEM 은 LoQ 판정을 거치지 않고 TOST 그대로."""
+    out, _ = judge(*run_shift_item(offsets=(0.0, 0.0, 0.0)), 0.05)
+    assert out["zone"] == "정량" and abs(out["por_median"]) >= out["LoQ"]
+    assert (out["verdict"], out["reason"]) == tost(out["center"], out["ci_low"], out["ci_high"], out["delta"])
+    assert out["verdict"] == "동등" and out["reason"] == "90% 신뢰구간이 ±Δ 안"

@@ -41,17 +41,17 @@ def test_scale_one_keeps_every_verdict_and_scales_move_the_boundary():
     assert list(rescaled_verdicts(t, 0.8).index) == list(t.index)
 
 
-def test_loq_zone_uses_loq_verdict_with_the_scaled_delta():
+def test_loq_zone_verdict_does_not_depend_on_the_delta_scale():
+    # 결정 (2026-11-30): LoQ 미만 판정은 DOE 구간 위치만 본다 (±Δ 안 씀)
     loq = {"zone": "검출~정량", "route": R_LOQ, "cls_level": "바닥 아래", "por_median": 5.0, "LoQ": 10.0}
     t = rows(
-        # DOE 구간 11~12 가 통째로 LoQ 위, 이동 구간 6~7 이 Δ 6.5 에 걸침 → 미결
-        {**loq, "verdict": "미결", "center": 6.5, "ci_low": 6.0, "ci_high": 7.0, "delta": 6.5},
+        # DOE 구간 11~12 가 통째로 LoQ 위 → Δ 와 무관하게 차이 (옛 규칙: 이동 6~7 이 Δ 6.5 에 걸쳐 미결)
+        {**loq, "verdict": "차이", "center": 6.5, "ci_low": 6.0, "ci_high": 7.0, "delta": 6.5},
         # DOE 구간 9~11 이 LoQ 에 걸침 → Δ 와 무관하게 동등 (TOST 만 보면 Δ 3.6 에서 차이)
         {**loq, "verdict": "동등", "center": 5.0, "ci_low": 4.0, "ci_high": 6.0, "delta": 4.5},
     )
-    assert list(rescaled_verdicts(t, 1.0)) == ["미결", "동등"]
-    assert list(rescaled_verdicts(t, 0.8)) == ["차이", "동등"]
-    assert list(rescaled_verdicts(t, 1.2)) == ["동등", "동등"]
+    for s in (0.5, 0.8, 1.0, 1.2, 2.0):
+        assert list(rescaled_verdicts(t, s)) == ["차이", "동등"], s
 
 
 def test_rows_that_cannot_be_rejudged_keep_their_verdict():

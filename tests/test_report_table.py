@@ -45,8 +45,6 @@ def expected_judged_by(row):
     if final in ("차이", "미결") or row["zone"] not in LOQ_ZONES:
         return basis
     kind = loq_check.pass_kind(row)
-    if kind == loq_check.K_SHIFT:
-        return "TOST"
     if kind in loq_check.RULE_PASSES:
         return "LoQ 규칙"
     if kind == loq_check.K_STAGE3:

@@ -89,18 +89,19 @@ def test_tost_compares_grid_values_not_float_noise(lo, hi, delta, want):
 LOQ = 10.0
 
 
-@pytest.mark.parametrize("base, lo, hi, delta, want, why", [
-    (2.0, -0.5, 0.5, 1.0, "동등", "이동이 ±Δ 안"),             # 이동이 허용폭 안
-    (2.0, 2.0, 5.0, 1.0, "동등", "DOE 구간도 LoQ 미만"),        # DOE 4~7 < LoQ
-    (2.0, 9.0, 12.0, 1.0, "차이", "이상이고"),                  # DOE 11~14 ≥ LoQ, 이동 밖
-    (2.0, 5.0, 12.0, 1.0, "동등", "DOE 구간이 LoQ에 걸침"),     # DOE 7~14 가 LoQ 에 걸침
-    (2.0, 0.5, 12.0, 1.0, "동등", "DOE 구간이 LoQ에 걸침"),
-    (9.5, 0.8, 3.0, 1.0, "미결", "±Δ(1)에 걸침"),              # DOE 10.3~12.5 ≥ LoQ, 이동이 Δ 에 걸침
-    (-2.0, -12.0, -9.0, 1.0, "차이", "이상이고"),               # 음수 쪽으로 LoQ 넘음
+# 결정 (2026-11-30): LoQ 미만 판정은 DOE 구간 위치만 본다 (±Δ 안 씀)
+@pytest.mark.parametrize("base, lo, hi, want, why", [
+    (2.0, -0.5, 0.5, "동등", "DOE 구간도 LoQ 미만"),         # DOE 1.5~2.5 < LoQ (옛 규칙: 이동이 ±Δ 안)
+    (2.0, 2.0, 5.0, "동등", "DOE 구간도 LoQ 미만"),          # DOE 4~7 < LoQ
+    (2.0, 9.0, 12.0, "차이", "통째로 LoQ"),                  # DOE 11~14 ≥ LoQ
+    (2.0, 5.0, 12.0, "동등", "DOE 구간이 LoQ에 걸침"),       # DOE 7~14 가 LoQ 에 걸침
+    (2.0, 0.5, 12.0, "동등", "DOE 구간이 LoQ에 걸침"),
+    (9.5, 0.8, 3.0, "차이", "통째로 LoQ"),                   # DOE 10.3~12.5 ≥ LoQ (옛 규칙: 이동이 Δ 에 걸쳐 미결)
+    (-2.0, -12.0, -9.0, "차이", "통째로 LoQ"),               # 음수 쪽으로 LoQ 넘음
 ])
-def test_loq_verdict_uses_the_doe_interval(base, lo, hi, delta, want, why):
-    verdict, reason = loq_verdict((lo + hi) / 2, lo, hi, delta, base, LOQ)
-    assert verdict == want and why in reason
+def test_loq_verdict_uses_the_doe_interval(base, lo, hi, want, why):
+    verdict, reason = loq_verdict(lo, hi, base, LOQ)
+    assert verdict == want and why in reason and "±Δ" not in reason
 
 
 def items_frame() -> pd.DataFrame:
