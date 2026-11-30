@@ -7,6 +7,6 @@ center,편향,만든 비교의 die별 차 중앙값 + 넣은 변화,median(√((
 ci_low,편향 하한,부호검정 90% 신뢰구간 하한 + 넣은 변화,,
 ci_high,편향 상한,부호검정 90% 신뢰구간 상한 + 넣은 변화,,
 verdict_final,최종 판정,"items.csv 의 이 ITEM 행에서 편향·구간만 바꿔 rescaled_verdicts(·, 1.0) 로 낸 최종 판정",,
-verdict_rule,2단계 판정,같은 구간의 2단계 LoQ 판정만,"loq_verdict(`center`, `ci_low`, `ci_high`, `delta`, `por_median`, `LoQ`)",
+verdict_rule,2단계 판정,같은 구간의 2단계 LoQ 판정만,"loq_verdict(`ci_low`, `ci_high`, `por_median`, `LoQ`)",
 verdict_tost,보통 TOST,같은 구간을 ±Δ 로 TOST,"tost(`center`, `ci_low`, `ci_high`, `delta`)",
 review_flag,재확인 (방향),"판정과 같은 만든 DOE (나머지 평균 + 배수 × (회차 − 나머지 평균) + 넣은 변화) 로 본 재확인 방향 기준. 같은 (수준, 회차) 의 ITEM 끼리 BH",,

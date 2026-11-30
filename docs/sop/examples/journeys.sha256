@@ -1,7 +1,7 @@
 # journeys.json 의 sha256 과, 그 예제 숫자를 전문 영역에 손으로 옮겨 적은 쪽 (docs/sop/src/<쪽>.html).
 # journeys.json 이 바뀌면 아래 쪽의 숫자를 새 journeys.json 에 맞게 고친 뒤 sha256 줄을 새 값으로 바꾼다.
 # 맞추는 법: shasum -a 256 docs/sop/examples/journeys.json
-5af3d328ce12d2086e85207b57c1f2993ac3ee2583746663de57f500ef029b74  journeys.json
+52805a172162154a772111f5797a70167ccca8453fb8286c0371bf512419d558  journeys.json
 c-sigma-split
 c-loq
 c-median-ci

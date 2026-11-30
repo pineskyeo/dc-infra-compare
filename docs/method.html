@@ -171,14 +171,14 @@ table.map th{white-space:nowrap}
   <div class="panel">
     <h3>판정 지도 <span class="tag">칸을 누르면 트리에서 경로 표시</span></h3>
     <div class="tblwrap"><table class="map">
-      <thead><tr><th>편향의 90% CI</th><th>정량<br><span class="mono">|POR| ≥ LoQ</span></th><th>LoQ 미만<br><span class="mono">DOE 중심 &lt; LoQ</span></th><th>LoQ 미만<br><span class="mono">DOE 중심 ≥ LoQ</span></th></tr></thead>
+      <thead><tr><th>편향의 90% CI</th><th>정량<br><span class="mono">|POR| ≥ LoQ</span></th><th>LoQ 미만<br><span class="mono">DOE 구간 LoQ 미만·걸침</span></th><th>LoQ 미만<br><span class="mono">DOE 구간 통째로 ≥ LoQ</span></th></tr></thead>
       <tbody>
-        <tr><th>±Δ 안</th><td class="c-ok" data-ex="0">동등<small>5,379</small></td><td class="c-ok" data-ex="3">동등</td><td class="c-ok" data-ex="3">동등</td></tr>
-        <tr><th>±Δ에 걸침</th><td class="c-hold" data-ex="2">미결<small>10</small></td><td class="c-ok" data-ex="3">동등</td><td class="c-ok" data-ex="3">동등</td></tr>
-        <tr><th>통째로 ±Δ 밖</th><td class="c-bad" data-ex="1">차이<small>9</small></td><td class="c-ok" data-ex="3">동등</td><td class="c-bad" data-ex="4">차이<small>1</small></td></tr>
+        <tr><th>±Δ 안</th><td class="c-ok" data-ex="0">동등<small>5,379</small></td><td class="c-ok" data-ex="3">동등</td><td class="c-bad" data-ex="4">차이</td></tr>
+        <tr><th>±Δ에 걸침</th><td class="c-hold" data-ex="2">미결<small>10</small></td><td class="c-ok" data-ex="3">동등</td><td class="c-bad" data-ex="4">차이</td></tr>
+        <tr><th>통째로 ±Δ 밖</th><td class="c-bad" data-ex="1">차이<small>9</small></td><td class="c-ok" data-ex="3">동등</td><td class="c-bad" data-ex="4">차이</td></tr>
       </tbody>
     </table></div>
-    <p class="note">숫자는 마지막 실행(정량 5,398개, LoQ 미만 565개) 결과입니다. LoQ 미만 동등 564개는 세 칸에 나뉘어 있습니다. 미결은 CI 반폭 ≥ Δ면 해상도 부족, 아니면 경계입니다.</p>
+    <p class="note">숫자는 마지막 실행(정량 5,398개, LoQ 미만 565개) 결과입니다. LoQ 미만은 ±Δ 행과 상관없이 DOE 구간(POR 중앙값 + CI)이 LoQ 에 대해 어디 있는지로만 갈립니다. 미결은 CI 반폭 ≥ Δ면 해상도 부족, 아니면 경계입니다.</p>
   </div>
   <div class="panel">
     <h3>용어</h3>
@@ -340,22 +340,22 @@ table.map th{white-space:nowrap}
 <section class="page" id="p-low" hidden>
   <h2>⑥ LoQ 미만: &lt;LoQ 보고 일치</h2>
   <div class="formula">
-    <div>DOE 중심 = POR 중앙값 + b</div>
-    <div>차이  ⇔  [CI가 통째로 ±Δ 밖]  AND  [|DOE 중심| ≥ LoQ]</div>
-    <div class="c">LoQ 미만 값은 숫자 대신 "&lt;LoQ"로 보고. DOE 중심도 LoQ 미만이면 둘 다 "&lt;LoQ"라 보고가 같음. die 61개의 중심은 die 하나보다 정밀해서 LoQ 미만에서도 비교 가능</div>
+    <div>DOE 구간 = POR 중앙값 + [L, U]</div>
+    <div>차이  ⇔  DOE 구간이 통째로 |x| ≥ LoQ  (±Δ 는 보지 않음)</div>
+    <div class="c">LoQ 미만 값은 숫자 대신 "&lt;LoQ"로 보고. DOE 구간이 LoQ 미만이거나 LoQ 에 걸치면 DOE 도 "&lt;LoQ"일 수 있어 보고가 같음 → 동등. 구간이 통째로 LoQ 이상이어야 보고가 숫자로 바뀐다고 말할 수 있음 → 차이. 구간을 못 구하면 미결</div>
   </div>
   <div class="panel">
-    <h3>POR 중심, DOE 중심, LoQ</h3>
+    <h3>POR 중심, DOE 구간, LoQ</h3>
     <svg id="lw" viewBox="0 0 640 190" role="img" aria-label="LoQ 미만 판정"></svg>
     <div class="ctrl">
       <label for="lw-c">편향 b <input type="range" id="lw-c" min="-30" max="160" value="40"><output id="lw-co"></output></label>
       <span id="lw-v"></span>
     </div>
-    <div class="ctrl"><button data-lp="15">이동이 Δ 안</button><button data-lp="55">이동은 크지만 DOE도 &lt;LoQ</button><button data-lp="120">DOE가 LoQ를 넘음</button></div>
+    <div class="ctrl"><button data-lp="15">작은 이동</button><button data-lp="55">이동은 크지만 DOE 구간도 &lt;LoQ</button><button data-lp="70">DOE 구간이 LoQ에 걸침</button><button data-lp="120">DOE 구간이 통째로 LoQ 위</button></div>
     <div class="readout" id="lw-out"></div>
   </div>
   <p class="note">일부 die만 바뀐 경우(예: 몇 개 die만 누설)는 중심이 거의 안 움직여 차이가 되지 않습니다. 그런 경우는 참고 지표의 이상치 die 수로 따로 봅니다.</p>
-  <ul class="basis"><li>LoQ 미만은 "&lt;LoQ"로 보고: IUPAC 권고, Currie (1968)</li><li>두 조건의 조합: <span class="tag policy">설계</span></li></ul>
+  <ul class="basis"><li>LoQ 미만은 "&lt;LoQ"로 보고: IUPAC 권고, Currie (1968)</li><li>DOE 구간 위치로만 판정 (±Δ 안 봄): <span class="tag policy">설계</span></li></ul>
 </section>
 
 <!-- ───────────── 참고 지표 ───────────── -->
@@ -455,8 +455,8 @@ window.addEventListener("hashchange",route);route();
     {p:["calc","d1","d2","eq1"],t:`합성 예시 (값 ≈ 500): |POR| ${lvl.toFixed(0)} ≥ LoQ ${loq.toFixed(1)} → 편향 ${c>=0?"+":""}${c.toFixed(2)}, CI [${lo.toFixed(2)}, ${hi.toFixed(2)}] ⊂ ±${D.toFixed(2)} → <b>동등</b>`},
     {p:["calc","d1","d2","d3","df1"],t:"정규화 저항 항목 (실데이터): 편향 +7.73%, CI [+7.57, +7.77]%, Δ 5.00% → CI 통째로 밖 → <b>차이</b>"},
     {p:["calc","d1","d2","d3","hold"],t:"고전류 항목 (실데이터): 편향 −7.07%, CI [−8.60, −6.22]%, Δ 7.41% → 걸침, 반폭 1.19% &lt; Δ → <b>미결 (경계)</b>"},
-    {p:["calc","d1","d4","eq2"],t:"LoQ 미만 합성 예시: POR 30, LoQ 100, 편향 +55, CI [+47, +63], Δ 20 → CI는 밖이지만 DOE 중심 85 &lt; LoQ → <b>동등</b> (&lt;LoQ 보고 일치)"},
-    {p:["calc","d1","d4","df2"],t:"드리프트 항목 (실데이터): POR 0.00148 &lt; LoQ 0.00569, 편향 +0.0093, CI [0.0089, 0.0103], Δ 0.0054 → CI 밖, DOE 중심 0.0107 ≥ LoQ → <b>차이</b>"}];
+    {p:["calc","d1","d4","eq2"],t:"LoQ 미만 합성 예시: POR 30, LoQ 100, 편향 +55, CI [+47, +63] → DOE 구간 77~93 &lt; LoQ → <b>동등</b> (&lt;LoQ 보고 일치)"},
+    {p:["calc","d1","d4","df2"],t:"드리프트 항목 (실데이터): POR 0.00148 &lt; LoQ 0.00569, 편향 +0.0093, CI [0.0089, 0.0103] → DOE 구간 0.0104~0.0118 통째로 ≥ LoQ → <b>차이</b>"}];
   const svg=$("#tree"),N={},E={};
   function box(id,x,y,w,h,cls,lines,href){const g=S(href?"a":"g",href?{href:href}:{},svg);const k=S("g",{class:"node "+cls,"data-k":id},g);
     S("rect",{x:x-w/2,y:y-h/2,width:w,height:h,rx:8},k);
@@ -481,7 +481,7 @@ window.addEventListener("hashchange",route);route();
   edge("e1",[[250,150],[200,150],[200,236]],"예",226,142);
   edge("e2",[[510,150],[575,150],[575,226]],"아니오",544,142);
   dia("d2",200,272,110,34,["90% CI ⊂ ±Δ ?"],"#tost");
-  dia("d4",575,272,165,44,["CI 통째로 ±Δ 밖","그리고 DOE 중심 ≥ LoQ ?"],"#low");
+  dia("d4",575,272,165,44,["DOE 구간 통째로 ≥ LoQ ?"],"#low");
   edge("e3",[[90,272],[60,272],[60,345]],"예",48,300);
   edge("e4",[[200,306],[200,350]],"아니오",224,332);
   dia("d3",200,386,110,34,["CI 통째로 ±Δ 밖 ?"],"#tost");
@@ -649,7 +649,7 @@ window.addEventListener("hashchange",route);route();
 (function(){
   const svg=$("#lw"),W=640,X=lin(0,200,30,W-30),inp=$("#lw-c");
   const POR=30,LOQ=100,LOD=32.9,D=20,H=8;
-  function draw(){clear(svg);const s=+inp.value,doe=POR+s,lo=s-H,hi=s+H,beyond=lo>D||hi<-D,over=Math.abs(doe)>=LOQ,v=beyond&&over?"차이":"동등";
+  function draw(){clear(svg);const s=+inp.value,doe=POR+s,lo=s-H,hi=s+H,a=POR+lo,b=POR+hi,over=a>=LOQ||b<=-LOQ,v=over?"차이":"동등";
     S("rect",{x:X(0),y:110,width:X(LOD)-X(0),height:26,class:"zone-a"},svg);S("rect",{x:X(LOD),y:110,width:X(LOQ)-X(LOD),height:26,class:"zone-b"},svg);S("rect",{x:X(LOQ),y:110,width:X(200)-X(LOQ),height:26,class:"zone-c"},svg);
     S("text",{x:(X(0)+X(LOD))/2,y:127,"text-anchor":"middle",text:"<LoD"},svg);S("text",{x:(X(LOD)+X(LOQ))/2,y:127,"text-anchor":"middle",text:"LoD~LoQ (<LoQ 보고)"},svg);S("text",{x:(X(LOQ)+X(200))/2,y:127,"text-anchor":"middle",text:"≥ LoQ (숫자 보고)"},svg);
     [[LOD,"LoD"],[LOQ,"LoQ"]].forEach(([p,t])=>{S("line",{x1:X(p),y1:20,x2:X(p),y2:140,style:"stroke:var(--ink);stroke-width:1;stroke-dasharray:3 3"},svg);S("text",{x:X(p),y:156,"text-anchor":"middle",class:"lbl",text:t},svg);});
@@ -663,7 +663,7 @@ window.addEventListener("hashchange",route);route();
     S("text",{x:X(Math.max(0,Math.min(200,doe))),y:100,"text-anchor":"middle",class:"lbl",text:"DOE 중심"},svg);
     $("#lw-co").textContent=(s>=0?"+":"")+s;
     $("#lw-v").innerHTML=pill(v)+(v==="동등"?" <span class='note'>&lt;LoQ 보고 일치</span>":"");
-    $("#lw-out").innerHTML=`① CI가 통째로 ±Δ 밖: <b>${beyond?"예":"아니오"}</b> · ② DOE 중심 ${doe} ≥ LoQ ${LOQ}: <b>${over?"예":"아니오"}</b>`;}
+    $("#lw-out").innerHTML=`DOE 구간 ${a}~${b} 통째로 ≥ LoQ ${LOQ}: <b>${over?"예":"아니오"}</b>`;}
   inp.oninput=draw;
   $$("#p-low [data-lp]").forEach(b=>b.onclick=()=>{const t=+b.dataset.lp,f=+inp.value;tween(500,e=>{inp.value=Math.round(f+(t-f)*e);draw();});});
   draw();

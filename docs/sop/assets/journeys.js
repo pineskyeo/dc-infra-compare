@@ -3464,7 +3464,7 @@ window.SOP_JOURNEYS = {
      "verdict": "차이"
     },
     "stage2": {
-     "reason": "DOE 구간 1.183e-11~1.258e-11가 LoQ(1.058e-11) 이상이고 이동 +6.865e-12가 ±Δ(2.688e-13) 밖",
+     "reason": "DOE 구간 1.183e-11~1.258e-11가 통째로 LoQ(1.058e-11) 이상",
      "verdict": "차이"
     },
     "stage3": {

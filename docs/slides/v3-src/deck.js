@@ -364,8 +364,8 @@ function summarySlide(pptx) {
   s.addText([
     T('LoQ = 10σ ', { bold: true, bullet: { indent: 9 } }), T('(σ = 측정 흔들림 중 최대값) → 이 아래는 노이즈 수준, 수치 변화 신뢰 어려움', { breakLine: true }),
     T('정량 구간(≥LoQ): ', { bold: true, bullet: { indent: 9 } }), T('양측 단측검정(TOST, Two One-Sided Tests) · 90% CI가 ±Δ 안 = '), B('동등'), T(' · 밖 = '), B('차이'), T(' · 경계 걸침 = '), B('미결'), T('', { breakLine: true }),
-    T('LoQ 미만 구간: ', { bold: true, bullet: { indent: 9 } }), T('CI가 ±Δ 밖이어도 비교 조건 중심(기준 중앙값 + 차이 중앙값) ≥ LoQ일 때만 '), B('차이'), T('', { breakLine: true }),
-    T('중심 < LoQ → ', { bullet: { indent: 9 }, indentLevel: 1, color: GRAY }), B('동등'), T(' (사유: <LoQ 보고 일치) · 미결 없음', { color: GRAY }),
+    T('LoQ 미만 구간: ', { bold: true, bullet: { indent: 9 } }), T('DOE 구간(기준 중앙값 + 차이 CI)이 통째로 ≥ LoQ일 때만 '), B('차이'), T('', { breakLine: true }),
+    T('그 밖 → ', { bullet: { indent: 9 }, indentLevel: 1, color: GRAY }), B('동등'), T(' (사유: <LoQ 보고 일치) · ±Δ 안 봄', { color: GRAY }),
   ], { x: LX + 0.12, y: PY0 + 0.38, w: 2.8, h: PH - 0.72, margin: 0, fontSize: 9, fontFace: F, valign: 'top', paraSpaceAfter: 5 });
 
   // mini figures

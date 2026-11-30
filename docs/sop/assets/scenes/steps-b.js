@@ -307,9 +307,8 @@
     const why = st.reason || '';
     if (why.includes('LoQ 미만')) return "DOE 구간도 LoQ 아래 → 둘 다 '<LoQ' 보고 → 동등";
     if (why.includes('LoQ에 걸침')) return "DOE 구간이 LoQ 선에 걸침 → '<LoQ'와 같다고 봄";
-    if (why.includes('±Δ 안')) return '이동이 ±Δ 안 → 2단계 동등';
-    if (st.verdict === '차이') return 'DOE 구간이 통째로 LoQ 위, 이동은 띠 밖 → 차이';
-    return 'DOE 구간은 LoQ 위, 이동이 띠에 걸침 → 미결';
+    if (why.includes('DOE 구간 계산 불가')) return '구간 계산 불가 → 미결';
+    return 'DOE 구간이 통째로 LoQ 위 → 차이';
   }
   function stage3Row(t) {
     const basis = t.step6.stage3.basis, iv = t.step4, p = t.step5;

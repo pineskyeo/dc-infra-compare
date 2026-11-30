@@ -45,11 +45,10 @@ k = P(W ≤ k−1) ≤ 0.05 인 가장 큰 정수, W ~ 이항(n, ½)
 
 <h2 id="loq">2단계 · LoQ 판정 (|m| &lt; LoQ 일 때)</h2>
 <div class="formula">DOE 구간 = [m + L, m + U]
-① 이동이 ±Δ 안 (1단계 동등)                    → 동등  <span class="c">&lt;LoQ 보고 일치</span>
-② DOE 구간이 통째로 |x| ≥ LoQ 가 아님            → 동등  <span class="c">LoQ 아래이거나 LoQ 선에 걸침</span>
-③ DOE 구간이 통째로 |x| ≥ LoQ, 이동이 ±Δ 밖     → 차이
-④ DOE 구간이 통째로 |x| ≥ LoQ, 이동이 ±Δ 에 걸침 → 미결</div>
-<p>위에서부터 처음 맞는 줄을 쓴다. '&lt;LoQ' 보고로 같다고 보는 규칙은 내부 기준이다<sup class="ref"><a href="#ref-15" aria-label="근거 8">8</a></sup>. 이동은 LoQ 아래에서도 ±Δ 와 견줄 수 있다. LoQ 는 1회 측정값 하나의 한계이고, die 여러 개 d 의 중앙값은 die 하나보다 훨씬 정밀하기 때문이다 (⓪ 의 1/√n). 그래서 ① 처럼 이동이 ±Δ 안이면 보고 단위와 상관없이 동등이다.</p>
+DOE 구간이 LoQ 미만이거나 LoQ 에 걸침         → 동등  <span class="c">&lt;LoQ 보고 일치</span>
+DOE 구간이 통째로 |x| ≥ LoQ                   → 차이  <span class="c">보고가 숫자로 바뀜</span>
+DOE 구간 계산 불가 (끝이 NaN)                  → 미결</div>
+<p>'&lt;LoQ' 보고로 같다고 보는 규칙은 내부 기준이다<sup class="ref"><a href="#ref-15" aria-label="근거 8">8</a></sup>. LoQ 아래 ITEM 은 1단계의 ±Δ 를 쓰지 않고, DOE 구간이 LoQ 와 어디에 있는지만 본다.</p>
 
 <h2 id="typed">3단계 · 판정 길 (1·2단계가 동등이 아닐 때)</h2>
 <p>판정 길은 POR 값만 보고 ③에서 정한다. 표의 위에서부터 처음 맞는 길을 쓴다.</p>
@@ -74,7 +73,7 @@ k = P(W ≤ k−1) ≤ 0.05 인 가장 큰 정수, W ~ 이항(n, ½)
 <h2 id="rules">판정 기준표</h2>
 <div class="tw"><table class="rules"><thead><tr><th>단계</th><th><span class="v v-eq">동등</span></th><th><span class="v v-hold">미결</span></th><th><span class="v v-diff">차이</span></th></tr></thead><tbody>
 <tr><td>1 TOST</td><td>−Δ ≤ L, U ≤ Δ</td><td>구간이 ±Δ 에 걸침</td><td>L &gt; Δ 또는 U &lt; −Δ</td></tr>
-<tr><td>2 LoQ 판정</td><td>이동이 ±Δ 안, 또는 DOE 구간이 통째로 LoQ 이상이 아님</td><td>DOE 구간 통째로 LoQ 이상, 이동이 ±Δ 에 걸침</td><td>DOE 구간 통째로 LoQ 이상, 이동이 ±Δ 밖</td></tr>
+<tr><td>2 LoQ 판정</td><td>DOE 구간이 LoQ 미만이거나 LoQ 에 걸침</td><td>DOE 구간 계산 불가</td><td>DOE 구간 통째로 LoQ 이상</td></tr>
 <tr><td>3 판정 길</td><td>길의 판정 열이 동등</td><td>길의 판정 열이 미결</td><td>길의 판정 열이 차이</td></tr>
 </tbody></table></div>
 

@@ -311,9 +311,8 @@
     const why = st2.reason || '';
     if (why.includes('LoQ 미만')) return "DOE 구간도 LoQ 아래 → 둘 다 '<LoQ' → 동등";
     if (why.includes('LoQ에 걸침')) return "DOE 구간이 LoQ 선에 걸침 → '<LoQ'와 같다고 봄";
-    if (why.includes('±Δ 안')) return '이동이 ±Δ 안 → 동등';
-    if (st2.verdict === '차이') return 'DOE 구간이 통째로 LoQ 위 → 차이';
-    return 'DOE 구간은 LoQ 위, 이동이 ±Δ에 걸침 → 미결';
+    if (why.includes('DOE 구간 계산 불가')) return '구간 계산 불가 → 미결';
+    return 'DOE 구간이 통째로 LoQ 위 → 차이';
   }
   defineScene('c-loq', t => {
     const Q = t.step3.LoQ, sg = Q / 10, m = t.step3.por_median, iv = t.step4, st2 = t.step6.stage2;
