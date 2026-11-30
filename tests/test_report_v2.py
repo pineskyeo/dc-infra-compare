@@ -249,10 +249,12 @@ def legacy_row(zone, verdict_final, shifts, sigmas):
 def test_legacy_verdict_rules():
     nan = float("nan")
     loq_zones = ("검출한계 이하", "검출~정량")
+    loq_expected = {"동등": ("Pass", ""), "미결": ("Fail", "LoQ"), "차이": ("Fail", "LoQ"),
+                    "": ("판정 불가", "LoQ 판정 불가")}
     for zone in loq_zones:
-        for verdict in ("동등", "미결", "차이"):
+        for verdict, expected in loq_expected.items():
             row = legacy_row(zone, verdict, [9.0, 9.0, 9.0], [9.0, 9.0, 9.0])
-            assert report_v2.legacy_verdict(row, 3) == (verdict, ""), (zone, verdict)
+            assert report_v2.legacy_verdict(row, 3) == expected, (zone, verdict)
 
     # 정량: 한계값(같음)은 실패가 아니다.
     assert report_v2.legacy_verdict(legacy_row("정량", "차이", [3.0] * 3, [1.8] * 3), 3) == ("Pass", "")
@@ -373,8 +375,7 @@ def test_table_outputs_have_legacy_columns_after_verdict_final(built):
     for i, row in table.iterrows():
         reason = "" if pd.isna(row["verdict_legacy_reason"]) else row["verdict_legacy_reason"]
         if row["zone"] in loq_zones:
-            assert row["verdict_legacy"] == row["verdict_final"], i
-            assert reason == "", i
+            assert (row["verdict_legacy"], reason) == report_v2._loq_verdict_b(row.to_dict()), i
         else:
             expected = report_v2.legacy_verdict(row.to_dict(), n_runs)
             assert (row["verdict_legacy"], reason) == expected, i
@@ -1242,13 +1243,36 @@ def test_legacy_log_missing_values_keep_linear_fail_and_explain_why():
     assert basis == "linear"
 
 
-def test_legacy_log_loq_zone_verdict_is_unchanged():
+@pytest.mark.parametrize("final,expected", [
+    ("동등", ("Pass", "")),
+    ("미결", ("Fail", "LoQ")),
+    ("차이", ("Fail", "LoQ")),
+    ("", ("판정 불가", "LoQ 판정 불가")),
+])
+def test_legacy_loq_zone_maps_final_to_pass_fail_or_undecidable(final, expected):
     for zone in ("검출한계 이하", "검출~정량"):
-        row = legacy_log_row(zone=zone, verdict_final="미결", shift=9.0, sigma=9.0,
+        row = legacy_log_row(zone=zone, verdict_final=final, shift=9.0, sigma=9.0,
                              log_shift=0.0, log_sigma=1.0)
         linear, judged = linear_and_log_verdicts(row)
-        assert linear == ("미결", "")
-        assert judged == ("미결", "", "linear"), zone
+        assert linear == expected, zone
+        assert judged == (*expected, "linear"), zone
+
+
+def test_legacy_log_loq_zone_is_not_rejudged_with_log_values():
+    # log TOST 이고 선형 Fail 이며 log 값은 통과할 값이어도, LoQ 구간은 log 재판정하지 않는다.
+    for zone in ("검출한계 이하", "검출~정량"):
+        row = legacy_log_row(route="log TOST", zone=zone, verdict_final="미결", shift=9.0, sigma=9.0,
+                             log_shift=0.0, log_sigma=1.0)
+        linear = ("Fail", "LoQ")
+        assert report_v2.legacy_verdict(row, 1) == linear
+        assert report_v2.legacy_verdict_log(row, 1, linear) == ("Fail", "LoQ", "linear"), zone
+
+
+def test_built_table_method_b_verdict_columns_hold_only_pass_fail_undecidable(built):
+    table = pd.read_csv(built["out"] / "report" / "table.csv", encoding="utf-8-sig")
+    allowed = {"Pass", "Fail", "판정 불가"}
+    for column in ("verdict_legacy", "verdict_legacy_log", "verdict_b"):
+        assert set(table[column].astype(str)) <= allowed, column
 
 
 def test_summary_json_counts_linear_and_final_log_verdicts_separately(tmp_path):
@@ -1353,7 +1377,7 @@ def test_summarize_uses_b_counts_fail_rule_and_keeps_r13_counts():
         verdict: int((table["verdict_legacy_log"] == verdict).sum())
         for verdict in report_v2.LEGACY_VERDICTS
     }
-    assert expected_r13 == full_legacy({"Pass": 1, "미결": 1})
+    assert expected_r13 == full_legacy({"Pass": 1, "Fail": 1})
     assert summary["legacy_counts_r13"] == expected_r13
 
 

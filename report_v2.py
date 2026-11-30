@@ -120,11 +120,22 @@ def _num(value) -> float:
     return x if math.isfinite(x) else math.nan
 
 
+def _loq_verdict_b(row) -> tuple[str, str]:
+    """LoQ 구간 ITEM 의 방식 B 판정: 동등은 Pass, 미결·차이는 Fail(LoQ), 그 밖은 판정 불가."""
+    final = _text(row.get("verdict_final"))
+    if final == "동등":
+        return "Pass", ""
+    if final in ("미결", "차이"):
+        return "Fail", "LoQ"
+    return "판정 불가", "LoQ 판정 불가"
+
+
 def legacy_verdict(row, n_runs: int) -> tuple[str, str]:
-    """방식 B 기존식 판정. LoQ 구간은 현재 최종 판정을 그대로 쓰고, die 부족 구간은 판정 불가다.
+    """방식 B 기존식 판정. LoQ 구간은 최종 판정을 Pass / Fail / 판정 불가로 바꿔 쓰고
+    (동등→Pass, 미결·차이→Fail 사유 LoQ, 그 밖→판정 불가 사유 LoQ 판정 불가), die 부족 구간은 판정 불가다.
     그 밖은 POR 회차마다 med_shift 와 sigma_ratio 가 기준을 넘는지 보고, 기준과 같은 값은 통과다."""
     if _text(row.get("zone")) in LOQ_ZONES:
-        return _text(row.get("verdict_final")), ""
+        return _loq_verdict_b(row)
     if _text(row.get("zone")) == "die 부족":
         return "판정 불가", "die 부족"
     if n_runs <= 0:
@@ -151,7 +162,10 @@ def legacy_verdict(row, n_runs: int) -> tuple[str, str]:
 
 
 def legacy_verdict_log(row, n_runs: int, linear: tuple[str, str]) -> tuple[str, str, str]:
-    """선형 Fail 인 log TOST ITEM 만 log 원데이터 통계로 다시 판정한다."""
+    """선형 Fail 인 log TOST ITEM 만 log 원데이터 통계로 다시 판정한다.
+    LoQ 구간 ITEM 은 log 재판정하지 않고 선형 판정을 그대로 쓴다."""
+    if _text(row.get("zone")) in LOQ_ZONES:
+        return linear[0], linear[1], "linear"
     if linear[0] != "Fail" or _text(row.get("route")) != "log TOST":
         return linear[0], linear[1], "linear"
     shift_fail = sigma_fail = False
@@ -182,12 +196,7 @@ def legacy_verdict_log(row, n_runs: int, linear: tuple[str, str]) -> tuple[str, 
 def verdict_b(row, legacy_log) -> tuple[str, str]:
     """방식 B 표시 판정: LoQ 구간은 동등만 Pass, 미결·차이는 Fail로 바꾼다."""
     if _text(row.get("zone")) in LOQ_ZONES:
-        final = _text(row.get("verdict_final"))
-        if final == "동등":
-            return "Pass", ""
-        if final in ("미결", "차이"):
-            return "Fail", "LoQ"
-        return "판정 불가", "LoQ 판정 불가"
+        return _loq_verdict_b(row)
     return legacy_log[0], legacy_log[1]
 
 
