@@ -256,6 +256,8 @@ def test_w5_verdict_and_old_status_unchanged(name, old_module):
     Y, z = CASES[name]()
     new_res, new_mask = judge(Y, z, R_TOL)
     old_res, old_mask = old_module.judge(Y, z, R_TOL)
+    # 결정 (2026-11-30, R15-C): LoQ·LoD σ 출처 라벨이 "POR 반복" → "POR 반복+회차". 합성 입력은 sigma_run=0 이라 값은 같다
+    old_res = {**old_res, "limit_source": {"POR 반복": "POR 반복+회차"}.get(old_res["limit_source"], old_res["limit_source"])}
     # 결정 4: verdict_no_accuracy 자리에 verdict_with_accuracy. --level 이 없으면 참고 판정도 없다
     # rel_shift(= center / |por_median|)는 items.csv 에서 뺐다
     assert list(new_res) == ["verdict_with_accuracy" if k == "verdict_no_accuracy" else k

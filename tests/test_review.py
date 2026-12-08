@@ -1,5 +1,6 @@
 """review.py: LoQ·log 재확인. 합성 ITEM 으로 확인 필요 규칙, lab 함수와 같은 값, 판정 불변, 출력 파일."""
 import hashlib
+import math
 import os
 import subprocess
 import sys
@@ -116,11 +117,13 @@ def test_log_flag_tail_on_log_values():
 
 @pytest.fixture(scope="module")
 def lab():
-    if not (LAB / "review_metrics.py").is_file():
-        pytest.skip("lab review_metrics.py 없음")
+    if not LAB.is_dir() or not (LAB / "review_metrics.py").is_file():
+        pytest.skip("lab review_metrics.py 를 읽을 수 없음")
     sys.path.insert(0, str(LAB))
     try:
         import review_metrics
+    except (ImportError, OSError):
+        pytest.skip("lab review_metrics.py 를 읽을 수 없음")
     finally:
         sys.path.remove(str(LAB))
     return review_metrics
@@ -128,7 +131,8 @@ def lab():
 
 def assert_same(ours: dict, theirs: dict):
     for k, v in theirs.items():
-        if k == "ratio_text":
+        # R15-C 로 σ = √(σ_die²+σ_run²). lab 프로토타입(2026-11-23)은 σ_die 라 비교에서 뺀다
+        if k in ("ratio_text", "loq_source_ratio"):
             continue
         if isinstance(v, (float, np.floating)) and np.isnan(v):
             assert np.isnan(ours[k]), k
@@ -150,6 +154,35 @@ def test_metrics_and_flags_match_lab(lab, loq_population, l1_item):
     assert_same(review.log_review_item(*lraw["LEAK_L1"], row), lab.log_review_item(*lraw["LEAK_L1"], row))
     p = np.array([0.001, 0.2, np.nan, 0.03, 0.5])
     np.testing.assert_array_equal(review.bh_adjust(p), lab.bh_adjust(p))
+
+
+def _run_sigma(row: dict) -> float:
+    s = row.get("sigma_run")
+    return 0.0 if s is None or pd.isna(s) else float(s)
+
+
+def _check_combined_sigma_ratio(Y, z, row: dict):
+    ours = review.loq_review_item(Y, z, row)["loq_source_ratio"]
+    denom = 10 * math.hypot(row["sigma_die"], _run_sigma(row))
+    if denom == 0:
+        assert ours == np.inf, row["ITEM"]
+    else:
+        assert ours == pytest.approx(row["LoQ"] / denom), row["ITEM"]
+
+
+def test_loq_source_ratio_uses_combined_sigma(loq_population):
+    """R15-C: loq_source_ratio = LoQ / (10·√(σ_die²+σ_run²)). sigma_run 이 0 이 아닌 행이 있어야 옛 식(σ_die)과 갈린다."""
+    items, raw = loq_population
+    rows = items.to_dict("records")
+    for row in rows:
+        _check_combined_sigma_ratio(*raw[row["ITEM"]], row)
+    if not any(_run_sigma(r) != 0 for r in rows):
+        row = {**rows[0], "sigma_run": 0.5}
+        _check_combined_sigma_ratio(*raw[row["ITEM"]], row)
+        rows = [row]
+    row = next(r for r in rows if _run_sigma(r) != 0)
+    old = row["LoQ"] / (10 * row["sigma_die"]) if row["sigma_die"] > 0 else np.inf
+    assert review.loq_review_item(*raw[row["ITEM"]], row)["loq_source_ratio"] != pytest.approx(old), row["ITEM"]
 
 
 def _run(*args):
