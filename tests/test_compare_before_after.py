@@ -41,6 +41,13 @@ def test_compare_writes_all_outputs(tmp_path):
         assert (out / name).is_file(), f"missing output: {name}"
 
 
+def test_compare_summary_title_line(tmp_path):
+    out = tmp_path / "out"
+    assert _run_compare(out) == 0
+    first = (out / "summary.txt").read_text(encoding="utf-8").splitlines()[0]
+    assert first == "기존·개선 비교 요약"
+
+
 def test_compare_presence_misalign_both_lower_and_counts(tmp_path):
     out = tmp_path / "out"
     assert _run_compare(out) == 0

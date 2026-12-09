@@ -625,7 +625,7 @@ def compare_summary(cmp_df: pd.DataFrame, rows: pd.DataFrame, scope: Scope, befo
     med_ratio = float(np.median(ratios)) if ratios else math.nan
 
     lines = [
-        "compare_runs 비교 요약",
+        "기존·개선 비교 요약",
         f"기존: {before_path}",
         f"개선: {after_path}",
         "",
