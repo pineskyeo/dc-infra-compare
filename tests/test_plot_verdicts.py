@@ -12,8 +12,9 @@ import pytest
 
 # plot_verdicts selects Agg before pyplot is imported.
 from plot_verdicts import (
-    CATEGORY_ORDER, KOREAN_TEXTS, LOQ_AXIS_MAX, LOQ_AXIS_MIN, NO_GROUP, build_parser, clip_summary,
-    configure_font, detail_text, direction_counts, draw_loq, main, map_points, map_this_run, plot_dashboard,
+    CATEGORY_COLORS, CATEGORY_ORDER, KOREAN_TEXTS, LOQ_AXIS_MAX, LOQ_AXIS_MIN, NO_GROUP, TOOL_VERDICT_COLORS,
+    build_parser, clip_summary, configure_font, detail_text, direction_counts, draw_loq, main, map_points,
+    map_this_run, plot_dashboard,
     plot_loq, plot_summary, read_loq_flags, recompute, safe_item_name, split_summary, summary_legend_labels,
     verdict_category, V_EXCLUDED,
 )
@@ -123,7 +124,7 @@ def test_noisy_doe_item_is_undecided_for_resolution(por3_results: tuple[Path, Pa
     assert row["verdict"] == "미결"
     assert "해상도 부족" in row["reason"]
     assert (row["ci_high"] - row["ci_low"]) / 2 >= row["delta"]
-    assert verdict_category(row) == "미결-해상도 부족"
+    assert verdict_category(row) == "미결"
 
 
 def summary_frame() -> pd.DataFrame:
@@ -165,10 +166,57 @@ def test_clip_summary_marks_items_beyond_xlim_and_legend_counts_both_panels():
     labels = summary_legend_labels(main, loq, cut, 3.0)
     by_category = dict(zip(CATEGORY_ORDER, labels))
     assert by_category["차이"].endswith(": 1 / 0")
-    assert by_category["미결-경계"].endswith(": 1 / 0")
+    assert by_category["미결"].endswith(": 1 / 0")
     assert by_category["동등"].endswith(": 1 / 0")
     assert by_category["<LoQ 보고 일치"].endswith(": 0 / 2")
     assert labels[-1].endswith("±3: 2")
+
+
+def test_summary_legend_merges_pending_causes_in_both_panels():
+    assert verdict_category(pd.Series({"verdict": "미결"})) == "미결"
+
+    specs = (
+        ("정량", "미결", "경계 (신뢰구간이 Δ에 걸침)", 1),
+        ("정량", "미결", "해상도 부족 (신뢰구간 반폭 ≥ Δ)", 2),
+        ("정량", "미결", "die 부족", 3),
+        ("검출한계 이하", "미결", "경계 (신뢰구간이 Δ에 걸침)", 4),
+        ("검출한계 이하", "미결", "해상도 부족 (신뢰구간 반폭 ≥ Δ)", 5),
+        ("검출한계 이하", "미결", "die 부족", 6),
+        ("정량", "차이", "shift", 1),
+        ("검출한계 이하", "차이", "shift", 2),
+        ("정량", "동등", "90% 신뢰구간이 ±Δ 안", 2),
+        ("검출한계 이하", "동등", "90% 신뢰구간이 ±Δ 안", 3),
+        ("정량", "동등", "<LoQ 보고 일치", 1),
+        ("검출한계 이하", "동등", "<LoQ 보고 일치", 4),
+    )
+    rows = [
+        {
+            "ITEM": f"I{spec_index}_{row_index}",
+            "zone": zone,
+            "verdict": verdict,
+            "reason": reason,
+            "center": 0.25,
+            "ci_low": -0.5,
+            "ci_high": 1.0,
+            "delta": 1.0,
+        }
+        for spec_index, (zone, verdict, reason, count) in enumerate(specs)
+        for row_index in range(count)
+    ]
+
+    main, loq = split_summary(pd.DataFrame(rows))
+    labels = summary_legend_labels(main, loq, 2, 3.0)
+
+    assert labels[:4] == [
+        "차이: 1 / 2",
+        f"미결: {1 + 2 + 3} / {4 + 5 + 6}",
+        "동등: 2 / 3",
+        "<LoQ 보고 일치: 1 / 4",
+    ]
+    assert not any(label.startswith("미결-") for label in labels)
+    assert labels[-1] == "x축 범위 밖 (끝에서 자름) ±3: 2"
+    assert CATEGORY_COLORS["미결"] == "#E69F00"
+    assert TOOL_VERDICT_COLORS["미결"] == CATEGORY_COLORS["미결"]
 
 
 def test_xlim_option_defaults_to_three_and_rejects_non_positive():

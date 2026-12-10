@@ -43,24 +43,20 @@ FONT_CANDIDATES = (
 
 CATEGORY_ORDER = (
     "차이",
-    "미결-경계",
-    "미결-해상도 부족",
-    "미결-die 부족",
+    "미결",
     "동등",
     "<LoQ 보고 일치",
 )
 CATEGORY_COLORS = {
     "차이": "#D55E00",
-    "미결-경계": "#E69F00",
-    "미결-해상도 부족": "#CC79A7",
-    "미결-die 부족": "#7F7F7F",
+    "미결": "#E69F00",
     "동등": "#009E73",
     "<LoQ 보고 일치": "#0072B2",
 }
 TOOL_VERDICT_ORDER = ("차이", "미결", "동등")
 TOOL_VERDICT_COLORS = {
     "차이": CATEGORY_COLORS["차이"],
-    "미결": CATEGORY_COLORS["미결-경계"],
+    "미결": CATEGORY_COLORS["미결"],
     "동등": CATEGORY_COLORS["동등"],
 }
 
@@ -345,24 +341,17 @@ def recompute(args: argparse.Namespace) -> pd.DataFrame:
 
 
 def verdict_category(row: pd.Series) -> str:
-    """도구 verdict/reason/zone을 요약 그림의 여섯 표시 범주 또는 '판정 제외'(그리지 않음)로 변환한다."""
+    """도구 verdict/reason/zone을 요약 그림의 네 표시 범주 또는 '판정 제외'(그리지 않음)로 변환한다."""
     verdict = str(row["verdict"])
+    if verdict == "미결":
+        return "미결"
     reason = "" if pd.isna(row["reason"]) else str(row["reason"])
-    zone = "" if pd.isna(row.get("zone", "")) else str(row.get("zone", ""))
     if verdict == V_EXCLUDED:
         return V_EXCLUDED
     if verdict == "차이":
         return "차이"
     if verdict == "동등":
         return "<LoQ 보고 일치" if "<LoQ 보고 일치" in reason else "동등"
-    if verdict == "미결":
-        if zone == "die 부족" or "die" in reason.lower():
-            return "미결-die 부족"
-        if "해상도 부족" in reason:
-            return "미결-해상도 부족"
-        if "경계" in reason:
-            return "미결-경계"
-        raise ValueError(f"알 수 없는 미결 사유입니다: {reason}")
     raise ValueError(f"알 수 없는 판정입니다: {verdict}")
 
 
